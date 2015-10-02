@@ -28,30 +28,30 @@ The CXX compiler identification is GNU, found in "/home/letonga/projects/mandel/
 Determining if the C compiler works passed with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec1644268133/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec1644268133.dir/build.make CMakeFiles/cmTryCompileExec1644268133.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec4092586530/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec4092586530.dir/build.make CMakeFiles/cmTryCompileExec4092586530.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building C object CMakeFiles/cmTryCompileExec1644268133.dir/testCCompiler.c.o
-/usr/bin/cc    -o CMakeFiles/cmTryCompileExec1644268133.dir/testCCompiler.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/testCCompiler.c
-Linking C executable cmTryCompileExec1644268133
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec1644268133.dir/link.txt --verbose=1
-/usr/bin/cc       CMakeFiles/cmTryCompileExec1644268133.dir/testCCompiler.c.o  -o cmTryCompileExec1644268133 -rdynamic 
+Building C object CMakeFiles/cmTryCompileExec4092586530.dir/testCCompiler.c.o
+/usr/bin/cc    -o CMakeFiles/cmTryCompileExec4092586530.dir/testCCompiler.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/testCCompiler.c
+Linking C executable cmTryCompileExec4092586530
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec4092586530.dir/link.txt --verbose=1
+/usr/bin/cc       CMakeFiles/cmTryCompileExec4092586530.dir/testCCompiler.c.o  -o cmTryCompileExec4092586530 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
 Detecting C compiler ABI info compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2985920820/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2985920820.dir/build.make CMakeFiles/cmTryCompileExec2985920820.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec3045493219/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec3045493219.dir/build.make CMakeFiles/cmTryCompileExec3045493219.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building C object CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o
-/usr/bin/cc    -o CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o   -c /usr/share/cmake/Modules/CMakeCCompilerABI.c
-Linking C executable cmTryCompileExec2985920820
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2985920820.dir/link.txt --verbose=1
-/usr/bin/cc      -v CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o  -o cmTryCompileExec2985920820 -rdynamic  
+Building C object CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o
+/usr/bin/cc    -o CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o   -c /usr/share/cmake/Modules/CMakeCCompilerABI.c
+Linking C executable cmTryCompileExec3045493219
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec3045493219.dir/link.txt --verbose=1
+/usr/bin/cc      -v CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o  -o cmTryCompileExec3045493219 -rdynamic  
 Using built-in specs.
 COLLECT_GCC=/usr/x86_64-pc-linux-gnu/gcc-bin/4.8.5/gcc
 COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/lto-wrapper
@@ -61,8 +61,8 @@ Thread model: posix
 gcc version 4.8.5 (Gentoo 4.8.5 p1.3, pie-0.6.2) 
 COMPILER_PATH=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/bin/
 LIBRARY_PATH=/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../:/lib/:/usr/lib/
-COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec2985920820' '-rdynamic' '-mtune=generic' '-march=x86-64'
- /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec2985920820 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o
+COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec3045493219' '-rdynamic' '-mtune=generic' '-march=x86-64'
+ /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec3045493219 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -70,15 +70,15 @@ Parsed C implicit link information from above output:
   link line regex: [^( *|.*[/\])(ld|([^/\]+-)?ld|collect2)[^/\]*( |$)]
   ignore line: [Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp]
   ignore line: []
-  ignore line: [Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2985920820/fast"]
-  ignore line: [/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2985920820.dir/build.make CMakeFiles/cmTryCompileExec2985920820.dir/build]
+  ignore line: [Run Build Command:"/usr/bin/gmake" "cmTryCompileExec3045493219/fast"]
+  ignore line: [/usr/bin/gmake -f CMakeFiles/cmTryCompileExec3045493219.dir/build.make CMakeFiles/cmTryCompileExec3045493219.dir/build]
   ignore line: [gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp']
   ignore line: [/usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1]
-  ignore line: [Building C object CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o]
-  ignore line: [/usr/bin/cc    -o CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o   -c /usr/share/cmake/Modules/CMakeCCompilerABI.c]
-  ignore line: [Linking C executable cmTryCompileExec2985920820]
-  ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2985920820.dir/link.txt --verbose=1]
-  ignore line: [/usr/bin/cc      -v CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o  -o cmTryCompileExec2985920820 -rdynamic  ]
+  ignore line: [Building C object CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o]
+  ignore line: [/usr/bin/cc    -o CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o   -c /usr/share/cmake/Modules/CMakeCCompilerABI.c]
+  ignore line: [Linking C executable cmTryCompileExec3045493219]
+  ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec3045493219.dir/link.txt --verbose=1]
+  ignore line: [/usr/bin/cc      -v CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o  -o cmTryCompileExec3045493219 -rdynamic  ]
   ignore line: [Using built-in specs.]
   ignore line: [COLLECT_GCC=/usr/x86_64-pc-linux-gnu/gcc-bin/4.8.5/gcc]
   ignore line: [COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/lto-wrapper]
@@ -88,8 +88,8 @@ Parsed C implicit link information from above output:
   ignore line: [gcc version 4.8.5 (Gentoo 4.8.5 p1.3, pie-0.6.2) ]
   ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/bin/]
   ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../:/lib/:/usr/lib/]
-  ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec2985920820' '-rdynamic' '-mtune=generic' '-march=x86-64']
-  link line: [ /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec2985920820 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o]
+  ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec3045493219' '-rdynamic' '-mtune=generic' '-march=x86-64']
+  link line: [ /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec3045493219 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o -lgcc --as-needed -lgcc_s --no-as-needed -lc -lgcc --as-needed -lgcc_s --no-as-needed /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o]
     arg [/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2] ==> ignore
     arg [--eh-frame-hdr] ==> ignore
     arg [-m] ==> ignore
@@ -98,7 +98,7 @@ Parsed C implicit link information from above output:
     arg [-dynamic-linker] ==> ignore
     arg [/lib64/ld-linux-x86-64.so.2] ==> ignore
     arg [-o] ==> ignore
-    arg [cmTryCompileExec2985920820] ==> ignore
+    arg [cmTryCompileExec3045493219] ==> ignore
     arg [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o] ==> ignore
     arg [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o] ==> ignore
     arg [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o] ==> ignore
@@ -108,7 +108,7 @@ Parsed C implicit link information from above output:
     arg [-L/usr/lib/../lib64] ==> dir [/usr/lib/../lib64]
     arg [-L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib] ==> dir [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib]
     arg [-L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../..] ==> dir [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../..]
-    arg [CMakeFiles/cmTryCompileExec2985920820.dir/CMakeCCompilerABI.c.o] ==> ignore
+    arg [CMakeFiles/cmTryCompileExec3045493219.dir/CMakeCCompilerABI.c.o] ==> ignore
     arg [-lgcc] ==> lib [gcc]
     arg [--as-needed] ==> ignore
     arg [-lgcc_s] ==> lib [gcc_s]
@@ -140,15 +140,15 @@ Parsed C implicit link information from above output:
 Detecting C [-std=c11] compiler features compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec839234752/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec839234752.dir/build.make CMakeFiles/cmTryCompileExec839234752.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2488217376/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2488217376.dir/build.make CMakeFiles/cmTryCompileExec2488217376.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building C object CMakeFiles/cmTryCompileExec839234752.dir/feature_tests.c.o
-/usr/bin/cc   -std=c11 -o CMakeFiles/cmTryCompileExec839234752.dir/feature_tests.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.c
-Linking C executable cmTryCompileExec839234752
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec839234752.dir/link.txt --verbose=1
-/usr/bin/cc       CMakeFiles/cmTryCompileExec839234752.dir/feature_tests.c.o  -o cmTryCompileExec839234752 -rdynamic 
+Building C object CMakeFiles/cmTryCompileExec2488217376.dir/feature_tests.c.o
+/usr/bin/cc   -std=c11 -o CMakeFiles/cmTryCompileExec2488217376.dir/feature_tests.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.c
+Linking C executable cmTryCompileExec2488217376
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2488217376.dir/link.txt --verbose=1
+/usr/bin/cc       CMakeFiles/cmTryCompileExec2488217376.dir/feature_tests.c.o  -o cmTryCompileExec2488217376 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -161,15 +161,15 @@ gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMak
 Detecting C [-std=c99] compiler features compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec3760479527/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec3760479527.dir/build.make CMakeFiles/cmTryCompileExec3760479527.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec3723362822/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec3723362822.dir/build.make CMakeFiles/cmTryCompileExec3723362822.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building C object CMakeFiles/cmTryCompileExec3760479527.dir/feature_tests.c.o
-/usr/bin/cc   -std=c99 -o CMakeFiles/cmTryCompileExec3760479527.dir/feature_tests.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.c
-Linking C executable cmTryCompileExec3760479527
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec3760479527.dir/link.txt --verbose=1
-/usr/bin/cc       CMakeFiles/cmTryCompileExec3760479527.dir/feature_tests.c.o  -o cmTryCompileExec3760479527 -rdynamic 
+Building C object CMakeFiles/cmTryCompileExec3723362822.dir/feature_tests.c.o
+/usr/bin/cc   -std=c99 -o CMakeFiles/cmTryCompileExec3723362822.dir/feature_tests.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.c
+Linking C executable cmTryCompileExec3723362822
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec3723362822.dir/link.txt --verbose=1
+/usr/bin/cc       CMakeFiles/cmTryCompileExec3723362822.dir/feature_tests.c.o  -o cmTryCompileExec3723362822 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -182,15 +182,15 @@ gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMak
 Detecting C [-std=c90] compiler features compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec745008327/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec745008327.dir/build.make CMakeFiles/cmTryCompileExec745008327.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2139141436/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2139141436.dir/build.make CMakeFiles/cmTryCompileExec2139141436.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building C object CMakeFiles/cmTryCompileExec745008327.dir/feature_tests.c.o
-/usr/bin/cc   -std=c90 -o CMakeFiles/cmTryCompileExec745008327.dir/feature_tests.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.c
-Linking C executable cmTryCompileExec745008327
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec745008327.dir/link.txt --verbose=1
-/usr/bin/cc       CMakeFiles/cmTryCompileExec745008327.dir/feature_tests.c.o  -o cmTryCompileExec745008327 -rdynamic 
+Building C object CMakeFiles/cmTryCompileExec2139141436.dir/feature_tests.c.o
+/usr/bin/cc   -std=c90 -o CMakeFiles/cmTryCompileExec2139141436.dir/feature_tests.c.o   -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.c
+Linking C executable cmTryCompileExec2139141436
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2139141436.dir/link.txt --verbose=1
+/usr/bin/cc       CMakeFiles/cmTryCompileExec2139141436.dir/feature_tests.c.o  -o cmTryCompileExec2139141436 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -201,30 +201,30 @@ gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMak
 Determining if the CXX compiler works passed with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec3268052606/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec3268052606.dir/build.make CMakeFiles/cmTryCompileExec3268052606.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2004740521/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2004740521.dir/build.make CMakeFiles/cmTryCompileExec2004740521.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building CXX object CMakeFiles/cmTryCompileExec3268052606.dir/testCXXCompiler.cxx.o
-/usr/bin/c++     -o CMakeFiles/cmTryCompileExec3268052606.dir/testCXXCompiler.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/testCXXCompiler.cxx
-Linking CXX executable cmTryCompileExec3268052606
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec3268052606.dir/link.txt --verbose=1
-/usr/bin/c++        CMakeFiles/cmTryCompileExec3268052606.dir/testCXXCompiler.cxx.o  -o cmTryCompileExec3268052606 -rdynamic 
+Building CXX object CMakeFiles/cmTryCompileExec2004740521.dir/testCXXCompiler.cxx.o
+/usr/bin/c++     -o CMakeFiles/cmTryCompileExec2004740521.dir/testCXXCompiler.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/testCXXCompiler.cxx
+Linking CXX executable cmTryCompileExec2004740521
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2004740521.dir/link.txt --verbose=1
+/usr/bin/c++        CMakeFiles/cmTryCompileExec2004740521.dir/testCXXCompiler.cxx.o  -o cmTryCompileExec2004740521 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
 Detecting CXX compiler ABI info compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2836133664/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2836133664.dir/build.make CMakeFiles/cmTryCompileExec2836133664.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2518861863/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2518861863.dir/build.make CMakeFiles/cmTryCompileExec2518861863.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building CXX object CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o
-/usr/bin/c++     -o CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp
-Linking CXX executable cmTryCompileExec2836133664
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2836133664.dir/link.txt --verbose=1
-/usr/bin/c++       -v CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o  -o cmTryCompileExec2836133664 -rdynamic  
+Building CXX object CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o
+/usr/bin/c++     -o CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp
+Linking CXX executable cmTryCompileExec2518861863
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2518861863.dir/link.txt --verbose=1
+/usr/bin/c++       -v CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o  -o cmTryCompileExec2518861863 -rdynamic  
 Using built-in specs.
 COLLECT_GCC=/usr/x86_64-pc-linux-gnu/gcc-bin/4.8.5/c++
 COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/lto-wrapper
@@ -234,8 +234,8 @@ Thread model: posix
 gcc version 4.8.5 (Gentoo 4.8.5 p1.3, pie-0.6.2) 
 COMPILER_PATH=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/bin/
 LIBRARY_PATH=/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../:/lib/:/usr/lib/
-COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec2836133664' '-rdynamic' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
- /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec2836133664 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o
+COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec2518861863' '-rdynamic' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
+ /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec2518861863 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -243,15 +243,15 @@ Parsed CXX implicit link information from above output:
   link line regex: [^( *|.*[/\])(ld|([^/\]+-)?ld|collect2)[^/\]*( |$)]
   ignore line: [Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp]
   ignore line: []
-  ignore line: [Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2836133664/fast"]
-  ignore line: [/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2836133664.dir/build.make CMakeFiles/cmTryCompileExec2836133664.dir/build]
+  ignore line: [Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2518861863/fast"]
+  ignore line: [/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2518861863.dir/build.make CMakeFiles/cmTryCompileExec2518861863.dir/build]
   ignore line: [gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp']
   ignore line: [/usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1]
-  ignore line: [Building CXX object CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o]
-  ignore line: [/usr/bin/c++     -o CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
-  ignore line: [Linking CXX executable cmTryCompileExec2836133664]
-  ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2836133664.dir/link.txt --verbose=1]
-  ignore line: [/usr/bin/c++       -v CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o  -o cmTryCompileExec2836133664 -rdynamic  ]
+  ignore line: [Building CXX object CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o]
+  ignore line: [/usr/bin/c++     -o CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
+  ignore line: [Linking CXX executable cmTryCompileExec2518861863]
+  ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2518861863.dir/link.txt --verbose=1]
+  ignore line: [/usr/bin/c++       -v CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o  -o cmTryCompileExec2518861863 -rdynamic  ]
   ignore line: [Using built-in specs.]
   ignore line: [COLLECT_GCC=/usr/x86_64-pc-linux-gnu/gcc-bin/4.8.5/c++]
   ignore line: [COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/lto-wrapper]
@@ -261,8 +261,8 @@ Parsed CXX implicit link information from above output:
   ignore line: [gcc version 4.8.5 (Gentoo 4.8.5 p1.3, pie-0.6.2) ]
   ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/libexec/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/bin/]
   ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib/:/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../:/lib/:/usr/lib/]
-  ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec2836133664' '-rdynamic' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
-  link line: [ /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec2836133664 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o]
+  ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTryCompileExec2518861863' '-rdynamic' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
+  link line: [ /usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2 --eh-frame-hdr -m elf_x86_64 -export-dynamic -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTryCompileExec2518861863 /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib -L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../.. CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtend.o /usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crtn.o]
     arg [/usr/libexec/gcc/x86_64-pc-linux-gnu/4.8.5/collect2] ==> ignore
     arg [--eh-frame-hdr] ==> ignore
     arg [-m] ==> ignore
@@ -271,7 +271,7 @@ Parsed CXX implicit link information from above output:
     arg [-dynamic-linker] ==> ignore
     arg [/lib64/ld-linux-x86-64.so.2] ==> ignore
     arg [-o] ==> ignore
-    arg [cmTryCompileExec2836133664] ==> ignore
+    arg [cmTryCompileExec2518861863] ==> ignore
     arg [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crt1.o] ==> ignore
     arg [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../lib64/crti.o] ==> ignore
     arg [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/crtbegin.o] ==> ignore
@@ -281,7 +281,7 @@ Parsed CXX implicit link information from above output:
     arg [-L/usr/lib/../lib64] ==> dir [/usr/lib/../lib64]
     arg [-L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib] ==> dir [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../../../x86_64-pc-linux-gnu/lib]
     arg [-L/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../..] ==> dir [/usr/lib/gcc/x86_64-pc-linux-gnu/4.8.5/../../..]
-    arg [CMakeFiles/cmTryCompileExec2836133664.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
+    arg [CMakeFiles/cmTryCompileExec2518861863.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
     arg [-lstdc++] ==> lib [stdc++]
     arg [-lm] ==> lib [m]
     arg [-lgcc_s] ==> lib [gcc_s]
@@ -311,15 +311,15 @@ Parsed CXX implicit link information from above output:
 Detecting CXX [-std=c++1y] compiler features compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2218764687/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2218764687.dir/build.make CMakeFiles/cmTryCompileExec2218764687.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2716137532/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2716137532.dir/build.make CMakeFiles/cmTryCompileExec2716137532.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building CXX object CMakeFiles/cmTryCompileExec2218764687.dir/feature_tests.cxx.o
-/usr/bin/c++    -std=c++1y -o CMakeFiles/cmTryCompileExec2218764687.dir/feature_tests.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.cxx
-Linking CXX executable cmTryCompileExec2218764687
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2218764687.dir/link.txt --verbose=1
-/usr/bin/c++        CMakeFiles/cmTryCompileExec2218764687.dir/feature_tests.cxx.o  -o cmTryCompileExec2218764687 -rdynamic 
+Building CXX object CMakeFiles/cmTryCompileExec2716137532.dir/feature_tests.cxx.o
+/usr/bin/c++    -std=c++1y -o CMakeFiles/cmTryCompileExec2716137532.dir/feature_tests.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.cxx
+Linking CXX executable cmTryCompileExec2716137532
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec2716137532.dir/link.txt --verbose=1
+/usr/bin/c++        CMakeFiles/cmTryCompileExec2716137532.dir/feature_tests.cxx.o  -o cmTryCompileExec2716137532 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -385,15 +385,15 @@ gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMak
 Detecting CXX [-std=c++11] compiler features compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec857973860/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec857973860.dir/build.make CMakeFiles/cmTryCompileExec857973860.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec1456705874/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec1456705874.dir/build.make CMakeFiles/cmTryCompileExec1456705874.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building CXX object CMakeFiles/cmTryCompileExec857973860.dir/feature_tests.cxx.o
-/usr/bin/c++    -std=c++11 -o CMakeFiles/cmTryCompileExec857973860.dir/feature_tests.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.cxx
-Linking CXX executable cmTryCompileExec857973860
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec857973860.dir/link.txt --verbose=1
-/usr/bin/c++        CMakeFiles/cmTryCompileExec857973860.dir/feature_tests.cxx.o  -o cmTryCompileExec857973860 -rdynamic 
+Building CXX object CMakeFiles/cmTryCompileExec1456705874.dir/feature_tests.cxx.o
+/usr/bin/c++    -std=c++11 -o CMakeFiles/cmTryCompileExec1456705874.dir/feature_tests.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.cxx
+Linking CXX executable cmTryCompileExec1456705874
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec1456705874.dir/link.txt --verbose=1
+/usr/bin/c++        CMakeFiles/cmTryCompileExec1456705874.dir/feature_tests.cxx.o  -o cmTryCompileExec1456705874 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -459,15 +459,15 @@ gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMak
 Detecting CXX [-std=c++98] compiler features compiled with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec158712002/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec158712002.dir/build.make CMakeFiles/cmTryCompileExec158712002.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec4260244698/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec4260244698.dir/build.make CMakeFiles/cmTryCompileExec4260244698.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building CXX object CMakeFiles/cmTryCompileExec158712002.dir/feature_tests.cxx.o
-/usr/bin/c++    -std=c++98 -o CMakeFiles/cmTryCompileExec158712002.dir/feature_tests.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.cxx
-Linking CXX executable cmTryCompileExec158712002
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec158712002.dir/link.txt --verbose=1
-/usr/bin/c++        CMakeFiles/cmTryCompileExec158712002.dir/feature_tests.cxx.o  -o cmTryCompileExec158712002 -rdynamic 
+Building CXX object CMakeFiles/cmTryCompileExec4260244698.dir/feature_tests.cxx.o
+/usr/bin/c++    -std=c++98 -o CMakeFiles/cmTryCompileExec4260244698.dir/feature_tests.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/feature_tests.cxx
+Linking CXX executable cmTryCompileExec4260244698
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec4260244698.dir/link.txt --verbose=1
+/usr/bin/c++        CMakeFiles/cmTryCompileExec4260244698.dir/feature_tests.cxx.o  -o cmTryCompileExec4260244698 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 
@@ -531,15 +531,15 @@ gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMak
 Determining if the Q_WS_X11 exist passed with the following output:
 Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
 
-Run Build Command:"/usr/bin/gmake" "cmTryCompileExec3502490005/fast"
-/usr/bin/gmake -f CMakeFiles/cmTryCompileExec3502490005.dir/build.make CMakeFiles/cmTryCompileExec3502490005.dir/build
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec3707001960/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec3707001960.dir/build.make CMakeFiles/cmTryCompileExec3707001960.dir/build
 gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 /usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
-Building CXX object CMakeFiles/cmTryCompileExec3502490005.dir/CheckSymbolExists.cxx.o
-/usr/bin/c++    -I/usr/include/qt4    -o CMakeFiles/cmTryCompileExec3502490005.dir/CheckSymbolExists.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx
-Linking CXX executable cmTryCompileExec3502490005
-/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec3502490005.dir/link.txt --verbose=1
-/usr/bin/c++        CMakeFiles/cmTryCompileExec3502490005.dir/CheckSymbolExists.cxx.o  -o cmTryCompileExec3502490005 -rdynamic 
+Building CXX object CMakeFiles/cmTryCompileExec3707001960.dir/CheckSymbolExists.cxx.o
+/usr/bin/c++    -I/usr/include/qt4    -o CMakeFiles/cmTryCompileExec3707001960.dir/CheckSymbolExists.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx
+Linking CXX executable cmTryCompileExec3707001960
+/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTryCompileExec3707001960.dir/link.txt --verbose=1
+/usr/bin/c++        CMakeFiles/cmTryCompileExec3707001960.dir/CheckSymbolExists.cxx.o  -o cmTryCompileExec3707001960 -rdynamic 
 gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
 
 File /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx:

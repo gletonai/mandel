@@ -1,3 +1,5 @@
+// copyright by letonga
+
 #include <QtGui/QApplication>
 #include "window.h"
 #include "gpumandel.h"

@@ -1,3 +1,5 @@
+// copyright by letonga
+
 #include "window.h"
 
 #include <QtGui/QLabel>

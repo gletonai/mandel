@@ -48,5 +48,8 @@ Use External Terminal=false
 Working Directory=
 isExecutable=false
 
+[MakeBuilder]
+Number Of Jobs=6
+
 [Project]
 VersionControlSupport=kdevgit

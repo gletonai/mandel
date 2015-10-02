@@ -1,3 +1,5 @@
+// copyright by letonga
+
 #pragma once
 #ifndef GPU_MANDEL_H
 #define GPU_MANDEL_H

@@ -1,3 +1,5 @@
+// copyright by letonga
+
 #include "gpumandel.h"
 #include <iostream>
 #include <cuda_runtime.h>

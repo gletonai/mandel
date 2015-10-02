@@ -1,3 +1,5 @@
+// copyright by letonga
+
 #pragma once
 #ifndef GLWIDGET_H
 #define GLWIDGET_H

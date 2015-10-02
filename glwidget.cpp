@@ -1,3 +1,5 @@
+// copyright by letonga
+
 #include <QtGui>
 #include <QtOpenGL>
 #include <cfloat>

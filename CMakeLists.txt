@@ -1,3 +1,5 @@
+# copyright by letonga
+
 cmake_minimum_required(VERSION 2.8)
 project(mandel)
 find_package(Qt4 REQUIRED)
