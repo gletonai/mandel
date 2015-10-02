@@ -1,0 +1,102 @@
+Determining if the Q_WS_WIN exist failed with the following output:
+Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
+
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2583584421/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2583584421.dir/build.make CMakeFiles/cmTryCompileExec2583584421.dir/build
+gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
+/usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
+Building CXX object CMakeFiles/cmTryCompileExec2583584421.dir/CheckSymbolExists.cxx.o
+/usr/bin/c++    -I/usr/include/qt4    -o CMakeFiles/cmTryCompileExec2583584421.dir/CheckSymbolExists.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx
+/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx: In function 'int main(int, char**)':
+/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx:8:19: error: 'Q_WS_WIN' was not declared in this scope
+   return ((int*)(&Q_WS_WIN))[argc];
+                   ^
+CMakeFiles/cmTryCompileExec2583584421.dir/build.make:57: recipe for target 'CMakeFiles/cmTryCompileExec2583584421.dir/CheckSymbolExists.cxx.o' failed
+gmake[1]: *** [CMakeFiles/cmTryCompileExec2583584421.dir/CheckSymbolExists.cxx.o] Error 1
+gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
+Makefile:117: recipe for target 'cmTryCompileExec2583584421/fast' failed
+gmake: *** [cmTryCompileExec2583584421/fast] Error 2
+
+File /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx:
+/* */
+#include <QtCore/qglobal.h>
+
+int main(int argc, char** argv)
+{
+  (void)argv;
+#ifndef Q_WS_WIN
+  return ((int*)(&Q_WS_WIN))[argc];
+#else
+  (void)argc;
+  return 0;
+#endif
+}
+
+Determining if the Q_WS_QWS exist failed with the following output:
+Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
+
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec119124047/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec119124047.dir/build.make CMakeFiles/cmTryCompileExec119124047.dir/build
+gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
+/usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
+Building CXX object CMakeFiles/cmTryCompileExec119124047.dir/CheckSymbolExists.cxx.o
+/usr/bin/c++    -I/usr/include/qt4    -o CMakeFiles/cmTryCompileExec119124047.dir/CheckSymbolExists.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx
+/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx: In function 'int main(int, char**)':
+/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx:8:19: error: 'Q_WS_QWS' was not declared in this scope
+   return ((int*)(&Q_WS_QWS))[argc];
+                   ^
+CMakeFiles/cmTryCompileExec119124047.dir/build.make:57: recipe for target 'CMakeFiles/cmTryCompileExec119124047.dir/CheckSymbolExists.cxx.o' failed
+gmake[1]: *** [CMakeFiles/cmTryCompileExec119124047.dir/CheckSymbolExists.cxx.o] Error 1
+gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
+Makefile:117: recipe for target 'cmTryCompileExec119124047/fast' failed
+gmake: *** [cmTryCompileExec119124047/fast] Error 2
+
+File /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx:
+/* */
+#include <QtCore/qglobal.h>
+
+int main(int argc, char** argv)
+{
+  (void)argv;
+#ifndef Q_WS_QWS
+  return ((int*)(&Q_WS_QWS))[argc];
+#else
+  (void)argc;
+  return 0;
+#endif
+}
+
+Determining if the Q_WS_MAC exist failed with the following output:
+Change Dir: /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp
+
+Run Build Command:"/usr/bin/gmake" "cmTryCompileExec2734141740/fast"
+/usr/bin/gmake -f CMakeFiles/cmTryCompileExec2734141740.dir/build.make CMakeFiles/cmTryCompileExec2734141740.dir/build
+gmake[1]: Entering directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
+/usr/bin/cmake -E cmake_progress_report /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CMakeFiles 1
+Building CXX object CMakeFiles/cmTryCompileExec2734141740.dir/CheckSymbolExists.cxx.o
+/usr/bin/c++    -I/usr/include/qt4    -o CMakeFiles/cmTryCompileExec2734141740.dir/CheckSymbolExists.cxx.o -c /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx
+/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx: In function 'int main(int, char**)':
+/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx:8:19: error: 'Q_WS_MAC' was not declared in this scope
+   return ((int*)(&Q_WS_MAC))[argc];
+                   ^
+CMakeFiles/cmTryCompileExec2734141740.dir/build.make:57: recipe for target 'CMakeFiles/cmTryCompileExec2734141740.dir/CheckSymbolExists.cxx.o' failed
+gmake[1]: *** [CMakeFiles/cmTryCompileExec2734141740.dir/CheckSymbolExists.cxx.o] Error 1
+gmake[1]: Leaving directory '/home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp'
+Makefile:117: recipe for target 'cmTryCompileExec2734141740/fast' failed
+gmake: *** [cmTryCompileExec2734141740/fast] Error 2
+
+File /home/letonga/projects/mandel/build/CMakeFiles/CMakeTmp/CheckSymbolExists.cxx:
+/* */
+#include <QtCore/qglobal.h>
+
+int main(int argc, char** argv)
+{
+  (void)argv;
+#ifndef Q_WS_MAC
+  return ((int*)(&Q_WS_MAC))[argc];
+#else
+  (void)argc;
+  return 0;
+#endif
+}
+
