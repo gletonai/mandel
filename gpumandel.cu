@@ -1,4 +1,4 @@
-// copyright by letonga
+// copyright by letonga 2015
 
 #include "gpumandel.h"
 #include <iostream>

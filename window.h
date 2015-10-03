@@ -1,3 +1,5 @@
+// copyright by letonga 2015
+
 #pragma once
 #ifndef window_H
 #define window_H

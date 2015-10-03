@@ -1,4 +1,4 @@
-// copyright by letonga
+// copyright by letonga 2015
 
 #pragma once
 #ifndef GLWIDGET_H
