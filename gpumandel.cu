@@ -65,9 +65,7 @@ template<class T> __global__ void buddhaCalcKernel(void *hits, size_t pitch, dim
 		x = int((z.real()-c0.real())/d);
 		y = int((z.imag()-c0.imag())/d);
 		if (x >= 0 && x < size.x && y >= 0 && y < size.y) {
-			unsigned *h = (unsigned*)((char*)hits+x*sizeof(unsigned)+y*pitch);
-			*h = *h + 1;
-			__threadfence();
+			atomicAdd((unsigned*)((char*)hits+x*sizeof(unsigned)+y*pitch), 1);
 		}
 		++i;
 	}
