@@ -167,6 +167,12 @@ void GLWidget::selectJulia() {
 	update();
 }
 
+void GLWidget::selectBuddha() {
+	m_set = BuddhaBrot;
+	makeObject();
+	update();
+}
+
 void GLWidget::resetVars() {
 	m_z0 = std::complex<double>(0.0,0.0);
 	m_c0 = std::complex<double>(0.0,0.0);
@@ -199,6 +205,7 @@ void GLWidget::mouseMoveEvent(QMouseEvent *event) {
 		int D = std::max(width(), height());
 		switch (m_set) {
 			case MandelbrotSet:
+			case BuddhaBrot:
 				if (m_isMoving) {
 					m_c0.real() += m_zoom*-dx/D;
 					m_c0.imag() += m_zoom*dy/D;
@@ -261,6 +268,9 @@ void GLWidget::makeObject() {
 			case JuliaSet:
 				runJulia<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
 				break;
+			case BuddhaBrot:
+				runBuddha<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
+				break;
 		}
 	} else {
 		std::complex<float> z0(m_z0.real(), m_z0.imag());
@@ -271,6 +281,9 @@ void GLWidget::makeObject() {
 				break;
 			case JuliaSet:
 				runJulia<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
+				break;
+			case BuddhaBrot:
+				runBuddha<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
 				break;
 		}
 	}

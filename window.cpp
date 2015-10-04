@@ -39,13 +39,17 @@ window::window() {
 		hudAction->setShortcut(QKeySequence(Qt::Key_H));
 		connect(hudAction, SIGNAL(triggered()), glw, SLOT(toggleHud()));
 		
-		QAction* mandelbrotAction = new QAction("Mandelbrot", this);
+		QAction* mandelbrotAction = new QAction("Mandelbrot set", this);
 		mandelbrotAction->setShortcut(QKeySequence(Qt::Key_M));
 		connect(mandelbrotAction, SIGNAL(triggered()), glw, SLOT(selectMandelbrot()));
 		
-		QAction* juliaAction = new QAction("Julia", this);
+		QAction* juliaAction = new QAction("Julia set", this);
 		juliaAction->setShortcut(QKeySequence(Qt::Key_J));
 		connect(juliaAction, SIGNAL(triggered()), glw, SLOT(selectJulia()));
+		
+		QAction* buddhaAction = new QAction("BuddhaBrot", this);
+		buddhaAction->setShortcut(QKeySequence(Qt::Key_B));
+		connect(buddhaAction, SIGNAL(triggered()), glw, SLOT(selectBuddha()));
 		
 		QAction* resetAction = new QAction("Reset", this);
 		resetAction->setShortcut(QKeySequence(Qt::Key_R));
@@ -55,6 +59,7 @@ window::window() {
 		m->addAction(hudAction);
 		m->addAction(mandelbrotAction);
 		m->addAction(juliaAction);
+		m->addAction(buddhaAction);
 		m->addAction(resetAction);
 	}	
 }

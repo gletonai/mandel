@@ -13,7 +13,7 @@ class GLWidget : public QGLWidget
 	Q_OBJECT
 
 public:
-	enum FractalType {MandelbrotSet, JuliaSet};
+	enum FractalType {MandelbrotSet, JuliaSet, BuddhaBrot};
 	
 	GLWidget(QWidget *parent = 0, QGLWidget *shareWidget = 0);
     virtual ~GLWidget();
@@ -26,6 +26,7 @@ public slots:
 	void useDouble();
 	void selectMandelbrot();
 	void selectJulia();
+	void selectBuddha();
 	void resetVars();
 	void toggleHud();
 

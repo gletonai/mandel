@@ -20,7 +20,7 @@ Build Type=Debug
 CMake Binary=file:///usr/bin/cmake
 Environment Profile=
 Extra Arguments=
-Install Directory=file:///usr/local
+Install Directory=file:///home/letonga
 
 [Defines And Includes][Compiler]
 Name=GCC
@@ -50,6 +50,7 @@ isExecutable=false
 
 [MakeBuilder]
 Number Of Jobs=6
+Su Command=1
 
 [Project]
 VersionControlSupport=kdevgit
