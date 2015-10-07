@@ -4,8 +4,12 @@
 #ifndef GLWIDGET_H
 #define GLWIDGET_H
 
-#include <QtGui>
-#include <QGLWidget>
+#ifdef WIN32
+	#include <QtOpenGL/QGLWidget>
+#else
+	#include <QtGui>
+	#include <QGLWidget>
+#endif
 #include <complex>
 
 class GLWidget : public QGLWidget

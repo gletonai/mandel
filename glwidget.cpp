@@ -1,11 +1,16 @@
 // copyright by letonga 2015
 
-#include <QtGui>
-#include <QtOpenGL>
-#include <cfloat>
-#include <iostream>
+#ifdef WIN32
+    #include <QtWidgets>
+#else
+    #include <QtGui>
+    #include <QtOpenGL>
+#endif
 #include "glwidget.h"
 #include "gpumandel.h"
+#include <algorithm>
+#include <cfloat>
+#include <iostream>
 
 GLWidget::GLWidget(QWidget *parent, QGLWidget *shareWidget)
     : QGLWidget(parent, shareWidget)
@@ -207,20 +212,16 @@ void GLWidget::mouseMoveEvent(QMouseEvent *event) {
 			case MandelbrotSet:
 			case BuddhaBrot:
 				if (m_isMoving) {
-					m_c0.real() += m_zoom*-dx/D;
-					m_c0.imag() += m_zoom*dy/D;
+                    m_c0 += std::complex<double>(m_zoom*-dx/D, m_zoom*dy/D);
 				} else {
-					m_z0.real() += m_zoom*dx/D;
-					m_z0.imag() += m_zoom*-dy/D;
+                    m_z0 += std::complex<double>(m_zoom*dx/D, m_zoom*-dy/D);
 				}
 				break;
 			case JuliaSet:
 				if (m_isMovingSecondary) {
-					m_c0.real() += m_zoom*dx/D;
-					m_c0.imag() += m_zoom*-dy/D;
+                    m_c0 += std::complex<double>(m_zoom*dx/D, m_zoom*-dy/D);
 				} else {
-					m_z0.real() += m_zoom*-dx/D;
-					m_z0.imag() += m_zoom*dy/D;
+                    m_z0 += std::complex<double>(m_zoom*-dx/D, m_zoom*dy/D);
 				}
 				break;
 		}
@@ -289,5 +290,6 @@ void GLWidget::makeObject() {
 	}
 }
 
-#include "glwidget.moc"
-
+#ifndef WIN32
+    #include "glwidget.moc"
+#endif

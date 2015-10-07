@@ -1,6 +1,11 @@
 // copyright by letonga 2015
 
+#ifdef WIN32
+    #include <Windows.h>
+    #define GL_RGBA32F 0x8814
+#endif
 #include "gpumandel.h"
+#include <algorithm>
 #include <iostream>
 #include <cuda_runtime.h>
 #include <cuda_gl_interop.h>

@@ -4,15 +4,19 @@
 #ifndef window_H
 #define window_H
 
-#include <QtGui/QMainWindow>
+#ifdef WIN32
+	#include <QtWidgets/QMainWindow>
+#else
+	#include <QtGui/QMainWindow>
+#endif
 
 class window : public QMainWindow
 {
-    Q_OBJECT
+	Q_OBJECT
 
 public:
-    window();
-    virtual ~window();
+	window();
+	virtual ~window();
 };
 
 #endif // window_H

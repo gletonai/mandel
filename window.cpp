@@ -1,12 +1,18 @@
 // copyright by letonga 2015
 
+#ifdef WIN32
+    #include <Windows.h>
+    #include <QtWidgets/QLabel>
+    #include <QtWidgets/QMenu>
+    #include <QtWidgets/QMenuBar>
+    #include <QtWidgets/QAction>
+#else
+    #include <QtGui/QLabel>
+    #include <QtGui/QMenu>
+    #include <QtGui/QMenuBar>
+    #include <QtGui/QAction>
+#endif
 #include "window.h"
-
-#include <QtGui/QLabel>
-#include <QtGui/QMenu>
-#include <QtGui/QMenuBar>
-#include <QtGui/QAction>
-
 #include "glwidget.h"
 
 window::window() {
@@ -67,4 +73,6 @@ window::window() {
 window::~window() {
 }
 
-#include "window.moc"
+#ifndef WIN32
+    #include "window.moc"
+#endif
