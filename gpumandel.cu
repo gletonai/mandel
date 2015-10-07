@@ -7,6 +7,7 @@
 #include "gpumandel.h"
 #include <algorithm>
 #include <iostream>
+#include <vector>
 #include <cuda_runtime.h>
 #include <cuda_gl_interop.h>
 #include <surface_functions.hpp>
@@ -16,8 +17,7 @@ cudaEvent_t g_begin = NULL;
 cudaEvent_t g_end = NULL;
 cudaGraphicsResource_t g_tex = NULL;
 surface<void, cudaSurfaceType2D> g_surf;
-void *g_hits = NULL;
-size_t g_hitsPitch = 0;
+cudaPitchedPtr g_hits = make_cudaPitchedPtr(NULL, 0, 0, 0);
 dim3 g_dimBlock(24,16);
 dim3 g_dimTex;
 
@@ -33,11 +33,10 @@ __device__ void paintPoint(const int x, const int y, float i) {
 	surf2Dwrite(p, g_surf, x*sizeof(p), y);
 }
 
-template<class T> __global__ void mandelbrotKernel(const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void mandelbrotKernel(thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
 	const int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
-	thrust::complex<T> z(z0);
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
 		z = z*z + c;
@@ -46,10 +45,9 @@ template<class T> __global__ void mandelbrotKernel(const thrust::complex<T> z0, 
 	paintPoint(x, y, (float)i/float(N));
 }
 
-template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, thrust::complex<T> c, const T d, const unsigned N) {
 	const int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const int y = blockIdx.y * blockDim.y + threadIdx.y;
-	const thrust::complex<T> c(c0);
 	thrust::complex<T> z(z0.real() + x*d, z0.imag() + y*d);
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
@@ -59,34 +57,33 @@ template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, const
 	paintPoint(x, y, (float)i/float(N));
 }
 
-template<class T> __global__ void buddhaCalcKernel(void *hits, size_t pitch, dim3 size, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
-	thrust::complex<T> z(z0);
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
 		z = z*z + c;
 		x = int((z.real()-c0.real())/d);
 		y = int((z.imag()-c0.imag())/d);
-		if (x >= 0 && x < size.x && y >= 0 && y < size.y) {
-			atomicAdd((unsigned*)((char*)hits+x*sizeof(unsigned)+y*pitch), 1);
+		if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
+			atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
 		}
 		++i;
 	}
 }
 
-__global__ void buddhaPaintKernel(void *hits, size_t pitch, const unsigned N) {
+__global__ void buddhaPaintKernel(cudaPitchedPtr hits, const unsigned N) {
 	const int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const int y = blockIdx.y * blockDim.y + threadIdx.y;
-	unsigned *h = (unsigned*)((char*)hits+x*sizeof(unsigned)+y*pitch);
+	unsigned *h = (unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch);
 	paintPoint(x, y, (float)(*h)/(float)N);
 }
 
-__global__ void buddhaClearKernel(void *hits, size_t pitch) {
+__global__ void buddhaClearKernel(cudaPitchedPtr hits) {
 	const int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const int y = blockIdx.y * blockDim.y + threadIdx.y;
-	unsigned *h = (unsigned*)((char*)hits+x*sizeof(unsigned)+y*pitch);
+	unsigned *h = (unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch);
 	*h = 0;
 }
 
@@ -174,9 +171,9 @@ template<class T> bool runBuddha(GLuint w, GLuint h, const std::complex<T>& z0, 
 					const thrust::complex<T> _c1(c0.real()+T(.5)*w*zoom/D, c0.imag()+T(.5)*h*zoom/D);
 					const float d = zoom/D;
 					const dim3 size(w, h);
-					buddhaClearKernel<<<dimGrid, g_dimBlock>>>(g_hits, g_hitsPitch);
-					buddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_hits, g_hitsPitch, size, _z0, _c0, d, iter);
-					buddhaPaintKernel<<<dimGrid, g_dimBlock>>>(g_hits, g_hitsPitch, iter);
+					buddhaClearKernel<<<dimGrid, g_dimBlock>>>(g_hits);
+					buddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_hits, _z0, _c0, d, iter);
+					buddhaPaintKernel<<<dimGrid, g_dimBlock>>>(g_hits, iter);
 				}
 			}
 			e = cudaGraphicsUnmapResources(1, &g_tex, 0);
@@ -195,19 +192,24 @@ void listDevices() {
 	cudaDeviceProp prop;
 	cudaGetDevice(&device);
 	cudaGetDeviceProperties(&prop, device);
-	int numBlocks = 0;
-	int blockSize = g_dimBlock.x*g_dimBlock.y;
-	cudaOccupancyMaxActiveBlocksPerMultiprocessor(&numBlocks,mandelbrotKernel<double>,blockSize,0);
-	int activeWarps = numBlocks * blockSize / prop.warpSize;
-	int maxWarps = prop.maxThreadsPerMultiProcessor / prop.warpSize;
-	float occupancy = (float)activeWarps/(float)maxWarps;
-	std::cout << "Occupancy<double>: " << occupancy*100 << "%" << std::endl;
-	numBlocks = 0;
-	cudaOccupancyMaxActiveBlocksPerMultiprocessor(&numBlocks,mandelbrotKernel<float>,blockSize,0);
-	activeWarps = numBlocks * blockSize / prop.warpSize;
-	maxWarps = prop.maxThreadsPerMultiProcessor / prop.warpSize;
-	occupancy = (float)activeWarps/(float)maxWarps;
-	std::cout << "Occupancy<float>: " << occupancy*100 << "%" << std::endl;
+	std::vector<std::pair<const void*,const char*> > kernels;
+	kernels.push_back(std::pair<const void*,const char*>((const void*)mandelbrotKernel<double>,"mandelbrotKernel<double>"));
+	kernels.push_back(std::pair<const void*,const char*>((const void*)mandelbrotKernel<float>,"mandelbrotKernel<float>"));
+	kernels.push_back(std::pair<const void*,const char*>((const void*)juliaKernel<double>,"juliaKernel<double>"));
+	kernels.push_back(std::pair<const void*,const char*>((const void*)juliaKernel<float>,"juliaKernel<float>"));
+	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaCalcKernel<double>,"buddhaCalcKernel<double>"));
+	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaCalcKernel<float>,"buddhaCalcKernel<float>"));
+	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaPaintKernel,"buddhaPaintKernel"));
+	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaClearKernel,"buddhaClearKernel"));
+	for (std::vector<std::pair<const void*,const char*> >::const_iterator k = kernels.begin(); k != kernels.end(); ++k) {
+		int numBlocks = 0;
+		int blockSize = g_dimBlock.x*g_dimBlock.y;
+		cudaOccupancyMaxActiveBlocksPerMultiprocessor(&numBlocks,k->first,blockSize,0);
+		int activeWarps = numBlocks * blockSize / prop.warpSize;
+		int maxWarps = prop.maxThreadsPerMultiProcessor / prop.warpSize;
+		float occupancy = (float)activeWarps/(float)maxWarps;
+		std::cout << "Occupancy of " << k->second << " : " << occupancy*100 << "%" << std::endl;
+	}
 }
 
 GLuint registerTexture(GLuint& w, GLuint& h) {
@@ -226,11 +228,16 @@ GLuint registerTexture(GLuint& w, GLuint& h) {
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, w, h, 0, GL_RGBA, GL_FLOAT, NULL);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	cudaError_t e = cudaSuccess;
-	e = cudaGraphicsGLRegisterImage(&g_tex, t, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsSurfaceLoadStore);
+	if (e == cudaSuccess) e = cudaGraphicsGLRegisterImage(&g_tex, t, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsSurfaceLoadStore);
 	if (e == cudaSuccess) e = cudaEventCreate(&g_begin);
 	if (e == cudaSuccess) e = cudaEventCreate(&g_end);
-	if (e == cudaSuccess) e = cudaMallocPitch(&g_hits, &g_hitsPitch, w*sizeof(unsigned), h);
+	if (e == cudaSuccess) {
+		g_hits.xsize = w;
+		g_hits.ysize = h;
+		e = cudaMallocPitch(&g_hits.ptr, &g_hits.pitch, g_hits.xsize*sizeof(unsigned), g_hits.ysize);
+	}
 	if (e != cudaSuccess) {
+		g_hits = make_cudaPitchedPtr(NULL, 0, 0, 0);
 		if (g_tex) {
 			cudaGraphicsUnregisterResource(g_tex);
 			g_tex = NULL;
@@ -256,7 +263,7 @@ void unregisterTexture(GLuint t) {
 	g_begin = NULL;
 	cudaEventDestroy(g_end);
 	g_end = NULL;
-	cudaFree(g_hits);
-	g_hits = NULL;
+	cudaFree(g_hits.ptr);
+	g_hits = make_cudaPitchedPtr(NULL, 0, 0, 0);
 	glDeleteTextures(1, &t);
 }
