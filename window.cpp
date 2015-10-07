@@ -1,17 +1,5 @@
 // copyright by letonga 2015
 
-#ifdef WIN32
-    #include <Windows.h>
-    #include <QtWidgets/QLabel>
-    #include <QtWidgets/QMenu>
-    #include <QtWidgets/QMenuBar>
-    #include <QtWidgets/QAction>
-#else
-    #include <QtGui/QLabel>
-    #include <QtGui/QMenu>
-    #include <QtGui/QMenuBar>
-    #include <QtGui/QAction>
-#endif
 #include "window.h"
 #include "glwidget.h"
 

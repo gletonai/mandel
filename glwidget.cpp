@@ -1,11 +1,5 @@
 // copyright by letonga 2015
 
-#ifdef WIN32
-    #include <QtWidgets>
-#else
-    #include <QtGui>
-    #include <QtOpenGL>
-#endif
 #include "glwidget.h"
 #include "gpumandel.h"
 #include <algorithm>

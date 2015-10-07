@@ -4,10 +4,11 @@
 #ifndef window_H
 #define window_H
 
-#ifdef WIN32
-	#include <QtWidgets/QMainWindow>
+#include <QtGlobal>
+#if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
+	#include <QtWidgets>
 #else
-	#include <QtGui/QMainWindow>
+	#include <QtGui>
 #endif
 
 class window : public QMainWindow

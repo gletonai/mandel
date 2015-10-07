@@ -1,10 +1,5 @@
 // copyright by letonga 2015
 
-#ifdef WIN32
-    #include <QtWidgets/QApplication>
-#else
-    #include <QtGui/QApplication>
-#endif
 #include "window.h"
 #include "gpumandel.h"
 
