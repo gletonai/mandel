@@ -15,6 +15,7 @@ void unregisterTexture(GLuint t);
 template<class T> bool runMandelbrot(GLuint w, GLuint h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned iter, float *utime);
 template<class T> bool runJulia(GLuint w, GLuint h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned iter, float *utime);
 template<class T> bool runBuddha(GLuint w, GLuint h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned iter, float *utime);
+template<class T> bool runAntiBuddha(GLuint w, GLuint h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned iter, float *utime);
 void listDevices();
 
 #endif //GPU_MANDEL_H

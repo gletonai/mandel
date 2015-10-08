@@ -29,6 +29,8 @@ template bool runJulia<float>(GLuint w, GLuint h, const std::complex<float>& z0,
 template bool runJulia<double>(GLuint w, GLuint h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned iter, float *utime);
 template bool runBuddha<float>(GLuint w, GLuint h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned iter, float *utime);
 template bool runBuddha<double>(GLuint w, GLuint h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned iter, float *utime);
+template bool runAntiBuddha<float>(GLuint w, GLuint h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned iter, float *utime);
+template bool runAntiBuddha<double>(GLuint w, GLuint h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned iter, float *utime);
 
 __device__ void paintPoint(const int x, const int y, float i) {
 	float4 p = make_float4(.5f*i,.65f*i,.25f*i,1.0f);
@@ -59,7 +61,34 @@ template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, thrus
 	paintPoint(x, y, (float)i/float(N));
 }
 
-template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
+	int x = blockIdx.x * blockDim.x + threadIdx.x;
+	int y = blockIdx.y * blockDim.y + threadIdx.y;
+	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
+	thrust::complex<T> z(z0);
+	unsigned i = 0;
+	while (i < N && abs(z) < T(2.0)) {
+		z = z*z + c;
+		x = int((z.real()-c0.real())/d);
+		y = int((z.imag()-c0.imag())/d);
+		++i;
+	}
+	if (i < N) {
+		i = 0;
+		thrust::complex<T> z(z0);
+		while (i < N && abs(z) < T(2.0)) {
+			z = z*z + c;
+			x = int((z.real()-c0.real())/d);
+			y = int((z.imag()-c0.imag())/d);
+			if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
+				atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
+			}
+			++i;
+		}
+	}
+}
+
+template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
@@ -189,10 +218,46 @@ template<class T> bool runBuddha(GLuint w, GLuint h, const std::complex<T>& z0, 
 	return res;
 }
 
+template<class T> bool runAntiBuddha(GLuint w, GLuint h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned iter, float *utime) {
+	bool res = false;
+	if (w && h) {
+		if (utime && g_begin) {
+			cudaEventRecord(g_begin);
+		}
+		cudaError_t e = cudaGraphicsMapResources(1, &g_tex, 0);
+		if (e == cudaSuccess) {
+			cudaArray_t arr = NULL;
+			e = cudaGraphicsSubResourceGetMappedArray(&arr, g_tex, 0, 0);
+			if (e == cudaSuccess) {
+				e = cudaBindSurfaceToArray(g_surf, arr);
+				if (e == cudaSuccess) {
+					const GLuint D = std::max(w,h);
+					const dim3 dimGrid((w+g_dimBlock.x-1)/g_dimBlock.x, (h+g_dimBlock.y-1)/g_dimBlock.y);
+					const thrust::complex<T> _z0(z0.real(), z0.imag());
+					const thrust::complex<T> _c0(c0.real()-T(.5)*w*zoom/D, c0.imag()-T(.5)*h*zoom/D);
+					const thrust::complex<T> _c1(c0.real()+T(.5)*w*zoom/D, c0.imag()+T(.5)*h*zoom/D);
+					const T d = zoom/D;
+					const dim3 size(w, h);
+					buddhaClearKernel<<<dimGrid, g_dimBlock>>>(g_hits);
+					antiBuddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_hits, _z0, _c0, d, iter);
+					buddhaPaintKernel<<<dimGrid, g_dimBlock>>>(g_hits, iter);
+				}
+			}
+			e = cudaGraphicsUnmapResources(1, &g_tex, 0);
+		}
+		if (utime && g_begin && g_end) {
+			cudaEventRecord(g_end);
+			cudaEventSynchronize(g_end);
+			cudaEventElapsedTime(utime, g_begin, g_end);
+		}
+	}
+	return res;
+}
+
 #ifdef WIN32
-	#define KENREL_FUNC const void (__cdecl*)()
+	typedef const void (__cdecl*)() KENREL_FUNC
 #else
-	#define KERNEL_FUNC const void*
+	typedef const void* KENREL_FUNC;
 #endif
 
 void listDevices() {
@@ -207,6 +272,8 @@ void listDevices() {
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)juliaKernel<float>,"juliaKernel<float>"));
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaCalcKernel<double>,"buddhaCalcKernel<double>"));
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaCalcKernel<float>,"buddhaCalcKernel<float>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)antiBuddhaCalcKernel<double>,"antiBuddhaCalcKernel<double>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)antiBuddhaCalcKernel<float>,"antiBuddhaCalcKernel<float>"));
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaPaintKernel,"buddhaPaintKernel"));
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaClearKernel,"buddhaClearKernel"));
 	for (std::vector<std::pair<KENREL_FUNC,const char*> >::const_iterator k = kernels.begin(); k != kernels.end(); ++k) {

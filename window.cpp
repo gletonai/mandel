@@ -45,6 +45,10 @@ window::window() {
 		buddhaAction->setShortcut(QKeySequence(Qt::Key_B));
 		connect(buddhaAction, SIGNAL(triggered()), glw, SLOT(selectBuddha()));
 		
+		QAction* antiBuddhaAction = new QAction("Anti-BuddhaBrot", this);
+		antiBuddhaAction->setShortcut(QKeySequence(Qt::Key_A));
+		connect(antiBuddhaAction, SIGNAL(triggered()), glw, SLOT(selectAntiBuddha()));
+		
 		QAction* resetAction = new QAction("Reset", this);
 		resetAction->setShortcut(QKeySequence(Qt::Key_R));
 		connect(resetAction, SIGNAL(triggered()), glw, SLOT(resetVars()));
@@ -54,6 +58,7 @@ window::window() {
 		m->addAction(mandelbrotAction);
 		m->addAction(juliaAction);
 		m->addAction(buddhaAction);
+		m->addAction(antiBuddhaAction);
 		m->addAction(resetAction);
 	}	
 }
