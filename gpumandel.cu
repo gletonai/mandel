@@ -192,7 +192,8 @@ void listDevices() {
 	cudaDeviceProp prop;
 	cudaGetDevice(&device);
 	cudaGetDeviceProperties(&prop, device);
-	std::vector<std::pair<const void*,const char*> > kernels;
+#ifndef WIN32
+    std::vector<std::pair<const void*,const char*> > kernels;
 	kernels.push_back(std::pair<const void*,const char*>((const void*)mandelbrotKernel<double>,"mandelbrotKernel<double>"));
 	kernels.push_back(std::pair<const void*,const char*>((const void*)mandelbrotKernel<float>,"mandelbrotKernel<float>"));
 	kernels.push_back(std::pair<const void*,const char*>((const void*)juliaKernel<double>,"juliaKernel<double>"));
@@ -210,6 +211,7 @@ void listDevices() {
 		float occupancy = (float)activeWarps/(float)maxWarps;
 		std::cout << "Occupancy of " << k->second << " : " << occupancy*100 << "%" << std::endl;
 	}
+#endif
 }
 
 GLuint registerTexture(GLuint& w, GLuint& h) {
