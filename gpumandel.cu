@@ -2,7 +2,9 @@
 
 #ifdef WIN32
     #include <Windows.h>
-    #define GL_RGBA32F 0x8814
+	#ifndef GL_RGBA32F
+		#define GL_RGBA32F 0x8814
+	#endif
 #endif
 #include "gpumandel.h"
 #include <algorithm>
@@ -104,7 +106,7 @@ template<class T> bool runMandelbrot(GLuint w, GLuint h, const std::complex<T>& 
 					const dim3 dimGrid((w+g_dimBlock.x-1)/g_dimBlock.x, (h+g_dimBlock.y-1)/g_dimBlock.y);
 					const thrust::complex<T> _z0(z0.real(), z0.imag());
 					const thrust::complex<T> _c0(c0.real()-T(.5)*w*zoom/D, c0.imag()-T(.5)*h*zoom/D);
-					const float d = zoom/D;
+					const T d = zoom/D;
 					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(_z0, _c0, d, iter);
 				}
 			}
@@ -136,7 +138,7 @@ template<class T> bool runJulia(GLuint w, GLuint h, const std::complex<T>& z0, c
 					const dim3 dimGrid((w+g_dimBlock.x-1)/g_dimBlock.x, (h+g_dimBlock.y-1)/g_dimBlock.y);
 					const thrust::complex<T> _c0(c0.real(), c0.imag());
 					const thrust::complex<T> _z0(z0.real()-T(.5)*w*zoom/D, z0.imag()-T(.5)*h*zoom/D);
-					const float d = zoom/D;
+					const T d = zoom/D;
 					juliaKernel<T><<<dimGrid, g_dimBlock>>>(_z0, _c0, d, iter);
 				}
 			}
@@ -169,7 +171,7 @@ template<class T> bool runBuddha(GLuint w, GLuint h, const std::complex<T>& z0, 
 					const thrust::complex<T> _z0(z0.real(), z0.imag());
 					const thrust::complex<T> _c0(c0.real()-T(.5)*w*zoom/D, c0.imag()-T(.5)*h*zoom/D);
 					const thrust::complex<T> _c1(c0.real()+T(.5)*w*zoom/D, c0.imag()+T(.5)*h*zoom/D);
-					const float d = zoom/D;
+					const T d = zoom/D;
 					const dim3 size(w, h);
 					buddhaClearKernel<<<dimGrid, g_dimBlock>>>(g_hits);
 					buddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_hits, _z0, _c0, d, iter);
@@ -187,22 +189,27 @@ template<class T> bool runBuddha(GLuint w, GLuint h, const std::complex<T>& z0, 
 	return res;
 }
 
+#ifdef WIN32
+	#define KENREL_FUNC const void (__cdecl*)()
+#else
+	#define KERNEL_FUNC const void*
+#endif
+
 void listDevices() {
 	int device = 0;
 	cudaDeviceProp prop;
 	cudaGetDevice(&device);
 	cudaGetDeviceProperties(&prop, device);
-#ifndef WIN32
-    std::vector<std::pair<const void*,const char*> > kernels;
-	kernels.push_back(std::pair<const void*,const char*>((const void*)mandelbrotKernel<double>,"mandelbrotKernel<double>"));
-	kernels.push_back(std::pair<const void*,const char*>((const void*)mandelbrotKernel<float>,"mandelbrotKernel<float>"));
-	kernels.push_back(std::pair<const void*,const char*>((const void*)juliaKernel<double>,"juliaKernel<double>"));
-	kernels.push_back(std::pair<const void*,const char*>((const void*)juliaKernel<float>,"juliaKernel<float>"));
-	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaCalcKernel<double>,"buddhaCalcKernel<double>"));
-	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaCalcKernel<float>,"buddhaCalcKernel<float>"));
-	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaPaintKernel,"buddhaPaintKernel"));
-	kernels.push_back(std::pair<const void*,const char*>((const void*)buddhaClearKernel,"buddhaClearKernel"));
-	for (std::vector<std::pair<const void*,const char*> >::const_iterator k = kernels.begin(); k != kernels.end(); ++k) {
+	std::vector<std::pair<KENREL_FUNC,const char*> > kernels;
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)mandelbrotKernel<double>,"mandelbrotKernel<double>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)mandelbrotKernel<float>,"mandelbrotKernel<float>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)juliaKernel<double>,"juliaKernel<double>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)juliaKernel<float>,"juliaKernel<float>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaCalcKernel<double>,"buddhaCalcKernel<double>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaCalcKernel<float>,"buddhaCalcKernel<float>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaPaintKernel,"buddhaPaintKernel"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaClearKernel,"buddhaClearKernel"));
+	for (std::vector<std::pair<KENREL_FUNC,const char*> >::const_iterator k = kernels.begin(); k != kernels.end(); ++k) {
 		int numBlocks = 0;
 		int blockSize = g_dimBlock.x*g_dimBlock.y;
 		cudaOccupancyMaxActiveBlocksPerMultiprocessor(&numBlocks,k->first,blockSize,0);
@@ -211,7 +218,6 @@ void listDevices() {
 		float occupancy = (float)activeWarps/(float)maxWarps;
 		std::cout << "Occupancy of " << k->second << " : " << occupancy*100 << "%" << std::endl;
 	}
-#endif
 }
 
 GLuint registerTexture(GLuint& w, GLuint& h) {
