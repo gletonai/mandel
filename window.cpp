@@ -49,6 +49,10 @@ window::window() {
 		antiBuddhaAction->setShortcut(QKeySequence(Qt::Key_A));
 		connect(antiBuddhaAction, SIGNAL(triggered()), glw, SLOT(selectAntiBuddha()));
 		
+		QAction* logisticMapAction = new QAction("LogisticMap", this);
+		logisticMapAction->setShortcut(QKeySequence(Qt::Key_L));
+		connect(logisticMapAction, SIGNAL(triggered()), glw, SLOT(selectLogisticMap()));
+		
 		QAction* resetAction = new QAction("Reset", this);
 		resetAction->setShortcut(QKeySequence(Qt::Key_R));
 		connect(resetAction, SIGNAL(triggered()), glw, SLOT(resetVars()));
@@ -59,6 +63,7 @@ window::window() {
 		m->addAction(juliaAction);
 		m->addAction(buddhaAction);
 		m->addAction(antiBuddhaAction);
+		m->addAction(logisticMapAction);
 		m->addAction(resetAction);
 	}	
 }

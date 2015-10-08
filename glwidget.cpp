@@ -178,6 +178,12 @@ void GLWidget::selectAntiBuddha() {
 	update();
 }
 
+void GLWidget::selectLogisticMap() {
+	m_set = LogisticMap;
+	makeObject();
+	update();
+}
+
 void GLWidget::resetVars() {
 	m_z0 = std::complex<double>(0.0,0.0);
 	m_c0 = std::complex<double>(0.0,0.0);
@@ -212,6 +218,7 @@ void GLWidget::mouseMoveEvent(QMouseEvent *event) {
 			case MandelbrotSet:
 			case BuddhaBrot:
 			case AntiBuddhaBrot:
+			case LogisticMap:
 				if (m_isMoving) {
                     m_c0 += std::complex<double>(m_zoom*-dx/D, m_zoom*dy/D);
 				} else {
@@ -276,6 +283,9 @@ void GLWidget::makeObject() {
 			case AntiBuddhaBrot:
 				runAntiBuddha<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
 				break;
+			case LogisticMap:
+				runLogisticMap<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
+				break;
 		}
 	} else {
 		std::complex<float> z0(m_z0.real(), m_z0.imag());
@@ -292,6 +302,9 @@ void GLWidget::makeObject() {
 				break;
 			case AntiBuddhaBrot:
 				runBuddha<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
+				break;
+			case LogisticMap:
+				runLogisticMap<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
 				break;
 		}
 	}
