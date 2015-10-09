@@ -5,7 +5,7 @@
 
 #ifdef WIN32
 #include <Windows.h>
-int WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char*, int nShowCmd)
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char*, int nShowCmd)
 #else
 int main(int argc, char** argv)
 #endif
