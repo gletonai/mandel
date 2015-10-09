@@ -71,8 +71,6 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
 		z = z*z + c;
-		x = int((z.real()-c0.real())/d);
-		y = int((z.imag()-c0.imag())/d);
 		++i;
 	}
 	if (i < N) {
@@ -98,8 +96,6 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, cons
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
 		z = z*z + c;
-		x = int((z.real()-c0.real())/d);
-		y = int((z.imag()-c0.imag())/d);
 		++i;
 	}
 	if (i == N) {
@@ -120,14 +116,16 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, cons
 template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr hits, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
-	const thrust::complex<T> c(c0.real(), T(0.0));
+	const thrust::complex<T> c(c0.real() + x*d, T(0.0));
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
 		z = z*z + c;
-		x = int((z.real()-c0.real())/d);
-		y = int((z.imag()-c0.imag())/d);
+		x = int((c.real()-c0.real())/d);
+		y = int((z.real()-c0.imag())/d);
 		if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
 			atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
+		} else {
+			break;
 		}
 		++i;
 	}
