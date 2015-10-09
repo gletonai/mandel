@@ -3,7 +3,17 @@
 #include "window.h"
 #include "gpumandel.h"
 
-int main(int argc, char** argv) {
+#ifdef WIN32
+#include <Windows.h>
+int WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char*, int nShowCmd)
+#else
+int main(int argc, char** argv)
+#endif
+{
+#ifdef WIN32
+	int argc = 0;
+	char **argv = NULL;
+#endif
 	listDevices();
 	QApplication app(argc, argv);
 	window window;
