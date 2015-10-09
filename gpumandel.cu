@@ -77,7 +77,7 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 	}
 	if (i < N) {
 		i = 0;
-		thrust::complex<T> z(z0);
+		z = z0;
 		while (i < N && abs(z) < T(2.0)) {
 			z = z*z + c;
 			x = int((z.real()-c0.real())/d);
@@ -90,19 +90,30 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 	}
 }
 
-template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
+	thrust::complex<T> z(z0);
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
 		z = z*z + c;
 		x = int((z.real()-c0.real())/d);
 		y = int((z.imag()-c0.imag())/d);
-		if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
-			atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
-		}
 		++i;
+	}
+	if (i == N) {
+		i = 0;
+		z = z0;
+		while (i < N && abs(z) < T(2.0)) {
+			z = z*z + c;
+			x = int((z.real()-c0.real())/d);
+			y = int((z.imag()-c0.imag())/d);
+			if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
+				atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
+			}
+			++i;
+		}
 	}
 }
 
@@ -309,9 +320,9 @@ template<class T> bool runLogisticMap(GLuint w, GLuint h, const std::complex<T>&
 }
 
 #ifdef WIN32
-	typedef const void (__cdecl*)() KENREL_FUNC
+	typedef void (__cdecl *KENREL_FUNC)();
 #else
-	typedef const void* KENREL_FUNC;
+	typedef const void *KENREL_FUNC;
 #endif
 
 void listDevices() {
