@@ -21,7 +21,7 @@ cudaGraphicsResource_t g_tex = NULL;
 surface<void, cudaSurfaceType2D> g_surf;
 cudaPitchedPtr g_hits = make_cudaPitchedPtr(NULL, 0, 0, 0);
 dim3 g_dimBlock(24,16);
-dim3 g_dimTex;
+dim3 g_dimTex(0,0);
 
 template bool runMandelbrot<float>(GLuint w, GLuint h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned iter, float *utime);
 template bool runMandelbrot<double>(GLuint w, GLuint h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned iter, float *utime);
@@ -81,7 +81,8 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 			x = static_cast<unsigned int>((z.real()-c0.real())/d);
 			y = static_cast<unsigned int>((z.imag()-c0.imag())/d);
 			if (x < hits.xsize && y < hits.ysize) {
-				atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
+				unsigned *p = (unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch);
+				atomicAdd(p, 1);
 			}
 			++i;
 		}
@@ -106,7 +107,8 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, cons
 			x = static_cast<unsigned int>((z.real()-c0.real())/d);
 			y = static_cast<unsigned int>((z.imag()-c0.imag())/d);
 			if (x < hits.xsize && y < hits.ysize) {
-				atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
+				unsigned *p = (unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch);
+				atomicAdd(p, 1);
 			}
 			++i;
 		}
@@ -123,7 +125,8 @@ template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr hits, thr
 		x = static_cast<unsigned int>((c.real()-c0.real())/d);
 		y = static_cast<unsigned int>((z.real()-c0.imag())/d);
 		if (x < hits.xsize && y < hits.ysize) {
-			atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
+			unsigned *p = (unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch);
+			atomicAdd(p, 1);
 		}
 		++i;
 	}
