@@ -40,8 +40,8 @@ __device__ void paintPoint(const int x, const int y, float i) {
 }
 
 template<class T> __global__ void mandelbrotKernel(thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
-	const int x = blockIdx.x * blockDim.x + threadIdx.x;
-	const int y = blockIdx.y * blockDim.y + threadIdx.y;
+	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
@@ -52,8 +52,8 @@ template<class T> __global__ void mandelbrotKernel(thrust::complex<T> z, const t
 }
 
 template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, thrust::complex<T> c, const T d, const unsigned N) {
-	const int x = blockIdx.x * blockDim.x + threadIdx.x;
-	const int y = blockIdx.y * blockDim.y + threadIdx.y;
+	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	thrust::complex<T> z(z0.real() + x*d, z0.imag() + y*d);
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
@@ -64,8 +64,8 @@ template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, thrus
 }
 
 template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
-	int x = blockIdx.x * blockDim.x + threadIdx.x;
-	int y = blockIdx.y * blockDim.y + threadIdx.y;
+	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
 	thrust::complex<T> z(z0);
 	unsigned i = 0;
@@ -78,9 +78,9 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 		z = z0;
 		while (i < N && abs(z) < T(2.0)) {
 			z = z*z + c;
-			x = int((z.real()-c0.real())/d);
-			y = int((z.imag()-c0.imag())/d);
-			if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
+			x = static_cast<unsigned int>((z.real()-c0.real())/d);
+			y = static_cast<unsigned int>((z.imag()-c0.imag())/d);
+			if (x < hits.xsize && y < hits.ysize) {
 				atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
 			}
 			++i;
@@ -89,8 +89,8 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 }
 
 template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
-	int x = blockIdx.x * blockDim.x + threadIdx.x;
-	int y = blockIdx.y * blockDim.y + threadIdx.y;
+	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
 	thrust::complex<T> z(z0);
 	unsigned i = 0;
@@ -103,9 +103,9 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, cons
 		z = z0;
 		while (i < N && abs(z) < T(2.0)) {
 			z = z*z + c;
-			x = int((z.real()-c0.real())/d);
-			y = int((z.imag()-c0.imag())/d);
-			if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
+			x = static_cast<unsigned int>((z.real()-c0.real())/d);
+			y = static_cast<unsigned int>((z.imag()-c0.imag())/d);
+			if (x < hits.xsize && y < hits.ysize) {
 				atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
 			}
 			++i;
@@ -114,33 +114,31 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, cons
 }
 
 template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr hits, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
-	int x = blockIdx.x * blockDim.x + threadIdx.x;
-	int y = blockIdx.y * blockDim.y + threadIdx.y;
+	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, T(0.0));
 	unsigned i = 0;
 	while (i < N && abs(z) < T(2.0)) {
 		z = z*z + c;
-		x = int((c.real()-c0.real())/d);
-		y = int((z.real()-c0.imag())/d);
-		if (x >= 0 && x < hits.xsize && y >= 0 && y < hits.ysize) {
+		x = static_cast<unsigned int>((c.real()-c0.real())/d);
+		y = static_cast<unsigned int>((z.real()-c0.imag())/d);
+		if (x < hits.xsize && y < hits.ysize) {
 			atomicAdd((unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch), 1);
-		} else {
-			break;
 		}
 		++i;
 	}
 }
 
 __global__ void buddhaPaintKernel(cudaPitchedPtr hits, const unsigned N) {
-	const int x = blockIdx.x * blockDim.x + threadIdx.x;
-	const int y = blockIdx.y * blockDim.y + threadIdx.y;
+	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	unsigned *h = (unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch);
 	paintPoint(x, y, (float)(*h)/(float)N);
 }
 
 __global__ void buddhaClearKernel(cudaPitchedPtr hits) {
-	const int x = blockIdx.x * blockDim.x + threadIdx.x;
-	const int y = blockIdx.y * blockDim.y + threadIdx.y;
+	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	unsigned *h = (unsigned*)((char*)hits.ptr+x*sizeof(unsigned)+y*hits.pitch);
 	*h = 0;
 }
