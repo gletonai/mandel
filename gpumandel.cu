@@ -19,10 +19,16 @@ cudaEvent_t g_begin = NULL;
 cudaEvent_t g_end = NULL;
 cudaGraphicsResource_t g_tex = NULL;
 surface<void, cudaSurfaceType2D> g_surf;
-cudaPitchedPtr g_hits = make_cudaPitchedPtr(NULL, 0, 0, 0);
+cudaPitchedPtr g_fractal = make_cudaPitchedPtr(NULL, 0, 0, 0);
 unsigned int *g_maxHit = NULL;
 dim3 g_dimBlock(24,16);
 dim3 g_dimTex(0,0);
+
+template<class T> struct MandelPoint {
+	thrust::complex<T> z;
+	unsigned int iterations;
+	unsigned int hits;
+};
 
 template bool runMandelbrot<float>(GLuint w, GLuint h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned iter, float *utime);
 template bool runMandelbrot<double>(GLuint w, GLuint h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned iter, float *utime);
@@ -35,12 +41,16 @@ template bool runAntiBuddha<double>(GLuint w, GLuint h, const std::complex<doubl
 template bool runLogisticMap<float>(GLuint w, GLuint h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned iter, float *utime);
 template bool runLogisticMap<double>(GLuint w, GLuint h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned iter, float *utime);
 
-__device__ void paintPoint(const int x, const int y, float i) {
-	float4 p = make_float4(2.0f*i, i, 5.0f*i, 1.0f);
-	surf2Dwrite(p, g_surf, x*sizeof(p), y);
+template<class T> __global__ void paintKernel(cudaPitchedPtr mandel, const unsigned N) {
+	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
+	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	float i = p->iterations / float(N);
+	float4 c = make_float4(.3f*i, i, .7f*i, 1.0f);
+	surf2Dwrite(c, g_surf, x*sizeof(c), y);
 }
 
-template<class T> __global__ void mandelbrotKernel(thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void mandelbrotKernel(cudaPitchedPtr mandel, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
@@ -49,10 +59,12 @@ template<class T> __global__ void mandelbrotKernel(thrust::complex<T> z, const t
 		z = z*z + c;
 		++i;
 	}
-	paintPoint(x, y, (float)i/float(N));
+	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	p->iterations = i;
+	p->z = z;
 }
 
-template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, thrust::complex<T> c, const T d, const unsigned N) {
+template<class T> __global__ void juliaKernel(cudaPitchedPtr julia, const thrust::complex<T> z0, thrust::complex<T> c, const T d, const unsigned N) {
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	thrust::complex<T> z(z0.real() + x*d, z0.imag() + y*d);
@@ -61,10 +73,12 @@ template<class T> __global__ void juliaKernel(const thrust::complex<T> z0, thrus
 		z = z*z + c;
 		++i;
 	}
-	paintPoint(x, y, (float)i/float(N));
+	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(julia.ptr)+x*sizeof(MandelPoint<T>)+y*julia.pitch);
+	p->iterations = i;
+	p->z = z;
 }
 
-template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
 	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
@@ -74,6 +88,9 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 		z = z*z + c;
 		++i;
 	}
+	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	p->iterations = i;
+	p->z = z;
 	if (i < N) {
 		i = 0;
 		z = z0;
@@ -81,16 +98,16 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr hits, const th
 			z = z*z + c;
 			x = static_cast<unsigned int>((z.real()-c0.real())/d);
 			y = static_cast<unsigned int>((z.imag()-c0.imag())/d);
-			if (x < hits.xsize && y < hits.ysize) {
-				unsigned *p = reinterpret_cast<unsigned*>(reinterpret_cast<char*>(hits.ptr)+x*sizeof(unsigned)+y*hits.pitch);
-				atomicAdd(p, 1);
+			if (x < mandel.xsize && y < mandel.ysize) {
+				MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+				atomicAdd(&(pt->hits),1);
 			}
 			++i;
 		}
 	}
 }
 
-template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
 	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
@@ -100,6 +117,9 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, cons
 		z = z*z + c;
 		++i;
 	}
+	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	p->iterations = i;
+	p->z = z;
 	if (i == N) {
 		i = 0;
 		z = z0;
@@ -107,16 +127,16 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr hits, cons
 			z = z*z + c;
 			x = static_cast<unsigned int>((z.real()-c0.real())/d);
 			y = static_cast<unsigned int>((z.imag()-c0.imag())/d);
-			if (x < hits.xsize && y < hits.ysize) {
-				unsigned *p = reinterpret_cast<unsigned*>(reinterpret_cast<char*>(hits.ptr)+x*sizeof(unsigned)+y*hits.pitch);
-				atomicAdd(p, 1);
+			if (x < mandel.xsize && y < mandel.ysize) {
+				MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+				atomicAdd(&(pt->hits),1);
 			}
 			++i;
 		}
 	}
 }
 
-template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr hits, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr mandel, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
 	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, T(0.0));
@@ -125,29 +145,30 @@ template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr hits, thr
 		z = z*z + c;
 		x = static_cast<unsigned int>((c.real()-c0.real())/d);
 		y = static_cast<unsigned int>((z.real()-c0.imag())/d);
-		if (x < hits.xsize && y < hits.ysize) {
-			unsigned *p = reinterpret_cast<unsigned*>(reinterpret_cast<char*>(hits.ptr)+x*sizeof(unsigned)+y*hits.pitch);
-			atomicAdd(p, 1);
+		if (x < mandel.xsize && y < mandel.ysize) {
+			MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+			atomicAdd(&(pt->hits),1);
 		}
 		++i;
 	}
 }
 
-__global__ void buddhaClearKernel(cudaPitchedPtr hits) {
+template<class T> __global__ void clearHitsKernel(cudaPitchedPtr mandel) {
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
-	unsigned *p = reinterpret_cast<unsigned*>(reinterpret_cast<char*>(hits.ptr)+x*sizeof(unsigned)+y*hits.pitch);
-	*p = 0;
+	MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	pt->hits = 0;
 }
 
-__global__ void buddhaPathFreqKernel(cudaPitchedPtr hits, unsigned int *maxHit) {
+template<class T> __global__ void calculateMaxHitKernel(cudaPitchedPtr mandel, unsigned int *maxHit) {
 	extern __shared__ unsigned int sm[];
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const unsigned int tid = threadIdx.x + blockDim.x * threadIdx.y;
 	
 	if (x == 0 && y == 0) *maxHit = 0;
-	sm[tid] = *reinterpret_cast<unsigned*>(reinterpret_cast<char*>(hits.ptr)+x*sizeof(unsigned)+y*hits.pitch);
+	MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	sm[tid] = pt->hits;
 	__syncthreads();
 	
 	unsigned dx = blockDim.x/2;
@@ -167,14 +188,16 @@ __global__ void buddhaPathFreqKernel(cudaPitchedPtr hits, unsigned int *maxHit) 
 	if (tid == 0) atomicMax(maxHit, sm[tid]);
 }
 
-__global__ void buddhaPaintKernel(cudaPitchedPtr hits, unsigned int N, const unsigned int *maxIter) {
+template<class T> __global__ void buddhaPaintKernel(cudaPitchedPtr mandel, unsigned int N, const unsigned int *maxIter) {
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
-	unsigned *i = reinterpret_cast<unsigned*>(reinterpret_cast<char*>(hits.ptr)+x*sizeof(unsigned)+y*hits.pitch);
-	paintPoint(x, y, float(N)*(*i)/float(*maxIter));
+	MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	float i = N * (pt->hits) / float(*maxIter);
+	float4 c = make_float4(.3f*i, i, .7f*i, 1.0f);
+	surf2Dwrite(c, g_surf, x*sizeof(c), y);
 }
 
-template<class T> bool runMandelbrot(GLuint w, GLuint h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned iter, float *utime) {
+template<class T> bool runMandelbrot(GLuint w, GLuint h, const std::complex<T>& Z0, const std::complex<T>& C0, T zoom, unsigned iter, float *utime) {
 	bool res = false;
 	if (w && h) {
 		if (utime && g_begin) {
@@ -189,10 +212,11 @@ template<class T> bool runMandelbrot(GLuint w, GLuint h, const std::complex<T>& 
 				if (e == cudaSuccess) {
 					const GLuint D = std::max(w,h);
 					const dim3 dimGrid((w+g_dimBlock.x-1)/g_dimBlock.x, (h+g_dimBlock.y-1)/g_dimBlock.y);
-					const thrust::complex<T> _z0(z0.real(), z0.imag());
-					const thrust::complex<T> _c0(c0.real()-T(.5)*w*zoom/D, c0.imag()-T(.5)*h*zoom/D);
+					const thrust::complex<T> z0(Z0.real(), Z0.imag());
+					const thrust::complex<T> c0(C0.real()-T(.5)*w*zoom/D, C0.imag()-T(.5)*h*zoom/D);
 					const T d = zoom/D;
-					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(_z0, _c0, d, iter);
+					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, z0, c0, d, iter);
+					paintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter);
 				}
 			}
 			e = cudaGraphicsUnmapResources(1, &g_tex, 0);
@@ -206,7 +230,7 @@ template<class T> bool runMandelbrot(GLuint w, GLuint h, const std::complex<T>& 
 	return res;
 }
 
-template<class T> bool runJulia(GLuint w, GLuint h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned iter, float *utime) {
+template<class T> bool runJulia(GLuint w, GLuint h, const std::complex<T>& Z0, const std::complex<T>& C0, T zoom, unsigned iter, float *utime) {
 	bool res = false;
 	if (w && h) {
 		if (utime && g_begin) {
@@ -221,10 +245,11 @@ template<class T> bool runJulia(GLuint w, GLuint h, const std::complex<T>& z0, c
 				if (e == cudaSuccess) {
 					const GLuint D = std::max(w,h);
 					const dim3 dimGrid((w+g_dimBlock.x-1)/g_dimBlock.x, (h+g_dimBlock.y-1)/g_dimBlock.y);
-					const thrust::complex<T> _c0(c0.real(), c0.imag());
-					const thrust::complex<T> _z0(z0.real()-T(.5)*w*zoom/D, z0.imag()-T(.5)*h*zoom/D);
+					const thrust::complex<T> c0(C0.real(), C0.imag());
+					const thrust::complex<T> z0(Z0.real()-T(.5)*w*zoom/D, Z0.imag()-T(.5)*h*zoom/D);
 					const T d = zoom/D;
-					juliaKernel<T><<<dimGrid, g_dimBlock>>>(_z0, _c0, d, iter);
+					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, z0, c0, d, iter);
+					paintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter);
 				}
 			}
 			e = cudaGraphicsUnmapResources(1, &g_tex, 0);
@@ -258,11 +283,11 @@ template<class T> bool runBuddha(GLuint w, GLuint h, const std::complex<T>& z0, 
 					const thrust::complex<T> _c1(c0.real()+T(.5)*w*zoom/D, c0.imag()+T(.5)*h*zoom/D);
 					const T d = zoom/D;
 					const dim3 size(w, h);
-					buddhaClearKernel<<<dimGrid, g_dimBlock>>>(g_hits);
-					buddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_hits, _z0, _c0, d, iter);
+					clearHitsKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal);
+					buddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, _z0, _c0, d, iter);
 					size_t sharedMemSize = g_dimBlock.x*g_dimBlock.y*sizeof(unsigned int);
-					buddhaPathFreqKernel<<<dimGrid, g_dimBlock, sharedMemSize>>>(g_hits, g_maxHit);
-					buddhaPaintKernel<<<dimGrid, g_dimBlock>>>(g_hits, iter, g_maxHit);
+					calculateMaxHitKernel<T><<<dimGrid, g_dimBlock, sharedMemSize>>>(g_fractal, g_maxHit);
+					buddhaPaintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter, g_maxHit);
 				}
 			}
 			e = cudaGraphicsUnmapResources(1, &g_tex, 0);
@@ -296,11 +321,11 @@ template<class T> bool runAntiBuddha(GLuint w, GLuint h, const std::complex<T>& 
 					const thrust::complex<T> _c1(c0.real()+T(.5)*w*zoom/D, c0.imag()+T(.5)*h*zoom/D);
 					const T d = zoom/D;
 					const dim3 size(w, h);
-					buddhaClearKernel<<<dimGrid, g_dimBlock>>>(g_hits);
-					antiBuddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_hits, _z0, _c0, d, iter);
+					clearHitsKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal);
+					antiBuddhaCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, _z0, _c0, d, iter);
 					size_t sharedMemSize = g_dimBlock.x*g_dimBlock.y*sizeof(unsigned int);
-					buddhaPathFreqKernel<<<dimGrid, g_dimBlock, sharedMemSize>>>(g_hits, g_maxHit);
-					buddhaPaintKernel<<<dimGrid, g_dimBlock>>>(g_hits, iter, g_maxHit);
+					calculateMaxHitKernel<T><<<dimGrid, g_dimBlock, sharedMemSize>>>(g_fractal, g_maxHit);
+					buddhaPaintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter, g_maxHit);
 				}
 			}
 			e = cudaGraphicsUnmapResources(1, &g_tex, 0);
@@ -334,11 +359,11 @@ template<class T> bool runLogisticMap(GLuint w, GLuint h, const std::complex<T>&
 					const thrust::complex<T> _c1(c0.real()+T(.5)*w*zoom/D, c0.imag()+T(.5)*h*zoom/D);
 					const T d = zoom/D;
 					const dim3 size(w, h);
-					buddhaClearKernel<<<dimGrid, g_dimBlock>>>(g_hits);
-					logisticMapCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_hits, _z0, _c0, d, iter);
+					clearHitsKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal);
+					logisticMapCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, _z0, _c0, d, iter);
 					size_t sharedMemSize = g_dimBlock.x*g_dimBlock.y*sizeof(unsigned int);
-					buddhaPathFreqKernel<<<dimGrid, g_dimBlock, sharedMemSize>>>(g_hits, g_maxHit);
-					buddhaPaintKernel<<<dimGrid, g_dimBlock>>>(g_hits, iter, g_maxHit);
+					calculateMaxHitKernel<T><<<dimGrid, g_dimBlock, sharedMemSize>>>(g_fractal, g_maxHit);
+					buddhaPaintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter, g_maxHit);
 				}
 			}
 			e = cudaGraphicsUnmapResources(1, &g_tex, 0);
@@ -374,9 +399,12 @@ void listDevices() {
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)antiBuddhaCalcKernel<float>,"antiBuddhaCalcKernel<float>"));
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)logisticMapCalcKernel<double>,"logisticMapCalcKernel<double>"));
 	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)logisticMapCalcKernel<float>,"logisticMapCalcKernel<float>"));
-	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaClearKernel,"buddhaClearKernel"));
-	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaPathFreqKernel,"buddhaPathFreqKernel"));
-	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaPaintKernel,"buddhaPaintKernel"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)clearHitsKernel<double>,"clearHitsKernel<double>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)clearHitsKernel<float>,"clearHitsKernel<float>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)calculateMaxHitKernel<double>,"calculateMaxHitKernel<double>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)calculateMaxHitKernel<float>,"calculateMaxHitKernel<float>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaPaintKernel<double>,"buddhaPaintKernel<double>"));
+	kernels.push_back(std::pair<KENREL_FUNC,const char*>((KENREL_FUNC)buddhaPaintKernel<float>,"buddhaPaintKernel<float>"));
 	for (std::vector<std::pair<KENREL_FUNC,const char*> >::const_iterator k = kernels.begin(); k != kernels.end(); ++k) {
 		int numBlocks = 0;
 		int blockSize = g_dimBlock.x*g_dimBlock.y;
@@ -409,44 +437,36 @@ GLuint registerTexture(GLuint& w, GLuint& h) {
 	if (e == cudaSuccess) e = cudaEventCreate(&g_end);
 	if (e == cudaSuccess) e = cudaMalloc(&g_maxHit, sizeof(unsigned));
 	if (e == cudaSuccess) {
-		g_hits.xsize = w;
-		g_hits.ysize = h;
-		e = cudaMallocPitch(&g_hits.ptr, &g_hits.pitch, g_hits.xsize*sizeof(unsigned), g_hits.ysize);
+		g_fractal.xsize = w;
+		g_fractal.ysize = h;
+		e = cudaMallocPitch(&g_fractal.ptr, &g_fractal.pitch, g_fractal.xsize*sizeof(MandelPoint<double>), g_fractal.ysize);
 	}
 	if (e != cudaSuccess) {
-		g_hits = make_cudaPitchedPtr(NULL, 0, 0, 0);
-		if (g_maxHit) {
-			cudaFree(g_maxHit);
-			g_maxHit = NULL;
-		}
-		if (g_tex) {
-			cudaGraphicsUnregisterResource(g_tex);
-			g_tex = NULL;
-		}
-		if (g_begin) {
-			cudaEventDestroy(g_begin);
-			g_begin = NULL;
-		}
-		if (g_end) {
-			cudaEventDestroy(g_end);
-			g_end = NULL;
-		}
-		glDeleteTextures(1, &t);
-		t = 0;
+		unregisterTexture(t);
 	}
 	return t;
 }
 
 void unregisterTexture(GLuint t) {
-	cudaGraphicsUnregisterResource(g_tex);
-	g_tex = NULL;
-	cudaEventDestroy(g_begin);
-	g_begin = NULL;
-	cudaEventDestroy(g_end);
-	g_end = NULL;
-	cudaFree(g_maxHit);
-	g_maxHit = NULL;
-	cudaFree(g_hits.ptr);
-	g_hits = make_cudaPitchedPtr(NULL, 0, 0, 0);
-	glDeleteTextures(1, &t);
+	if (g_tex) {
+		cudaGraphicsUnregisterResource(g_tex);
+		g_tex = NULL;
+	}
+	if (g_begin) {
+		cudaEventDestroy(g_begin);
+		g_begin = NULL;
+	}
+	if (g_end) {
+		cudaEventDestroy(g_end);
+		g_end = NULL;
+	}
+	if (g_maxHit) {
+		cudaFree(g_maxHit);
+		g_maxHit = NULL;
+	}
+	if (g_fractal.ptr) {
+		cudaFree(g_fractal.ptr);
+		g_fractal = make_cudaPitchedPtr(NULL, 0, 0, 0);
+	}
+	if (t) glDeleteTextures(1, &t);
 }
