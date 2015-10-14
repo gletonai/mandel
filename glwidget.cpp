@@ -247,6 +247,14 @@ void GLWidget::mouseReleaseEvent(QMouseEvent *event) {
 		m_isChangingMaxIter = false;
 	} else if (button == Qt::RightButton) {
 		m_isMovingSecondary = false;
+	} else if (button == Qt::XButton1) {
+		m_maxIter -= (m_maxIter>>2);
+		makeObject();
+		update();
+	} else if (button == Qt::XButton2) {
+		m_maxIter += (m_maxIter>>1);
+		makeObject();
+		update();
 	}
 }
 

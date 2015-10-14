@@ -50,32 +50,41 @@ template<class T> __global__ void paintKernel(cudaPitchedPtr mandel, const unsig
 	surf2Dwrite(c, g_surf, x*sizeof(c), y);
 }
 
-template<class T> __global__ void mandelbrotKernel(cudaPitchedPtr mandel, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void mandelbrotKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, unsigned i, const unsigned N) {
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
-	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
-	unsigned i = 0;
-	while (i < N && abs(z) < T(2.0)) {
-		z = z*z + c;
-		++i;
-	}
 	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
-	p->iterations = i;
-	p->z = z;
+	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
+	thrust::complex<T> z(i==0 ? z0 : p->z);
+	if (i == 0 || i == p->iterations) {
+		for(;;) {
+			if (i >= N || abs(z) > T(2.0)) {
+				p->iterations = i;
+				p->z = z;
+				break;
+			}
+			z = z*z + c;
+			++i;
+		}
+	}
 }
 
-template<class T> __global__ void juliaKernel(cudaPitchedPtr julia, const thrust::complex<T> z0, thrust::complex<T> c, const T d, const unsigned N) {
+template<class T> __global__ void juliaKernel(cudaPitchedPtr julia, const thrust::complex<T> z0, const thrust::complex<T> c, const T d, unsigned i, const unsigned N) {
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
-	thrust::complex<T> z(z0.real() + x*d, z0.imag() + y*d);
-	unsigned i = 0;
-	while (i < N && abs(z) < T(2.0)) {
-		z = z*z + c;
-		++i;
-	}
 	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(julia.ptr)+x*sizeof(MandelPoint<T>)+y*julia.pitch);
-	p->iterations = i;
-	p->z = z;
+	thrust::complex<T> z = (i==0 ? thrust::complex<T>(z0.real() + x*d, z0.imag() + y*d) : p->z);
+	if (i == 0 || i == p->iterations) {
+		for(;;) {
+			if (i >= N || abs(z) > T(2.0)) {
+				p->iterations = i;
+				p->z = z;
+				break;
+			}
+			z = z*z + c;
+			++i;
+		}
+	}
 }
 
 template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, const unsigned N) {
@@ -215,7 +224,7 @@ template<class T> bool runMandelbrot(GLuint w, GLuint h, const std::complex<T>& 
 					const thrust::complex<T> z0(Z0.real(), Z0.imag());
 					const thrust::complex<T> c0(C0.real()-T(.5)*w*zoom/D, C0.imag()-T(.5)*h*zoom/D);
 					const T d = zoom/D;
-					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, z0, c0, d, iter);
+					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, z0, c0, d, 0, iter);
 					paintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter);
 				}
 			}
@@ -248,7 +257,7 @@ template<class T> bool runJulia(GLuint w, GLuint h, const std::complex<T>& Z0, c
 					const thrust::complex<T> c0(C0.real(), C0.imag());
 					const thrust::complex<T> z0(Z0.real()-T(.5)*w*zoom/D, Z0.imag()-T(.5)*h*zoom/D);
 					const T d = zoom/D;
-					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, z0, c0, d, iter);
+					juliaKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, z0, c0, d, 0, iter);
 					paintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter);
 				}
 			}
