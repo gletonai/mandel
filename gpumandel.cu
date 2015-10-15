@@ -115,7 +115,7 @@ template<class T> __global__ void buddhaCalcKernel(cudaPitchedPtr mandel, const 
 }
 
 template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, unsigned i, const unsigned N) {
-		unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
+	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, c0.imag() + y*d);
 	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
@@ -140,20 +140,29 @@ template<class T> __global__ void antiBuddhaCalcKernel(cudaPitchedPtr mandel, co
 	}
 }
 
-template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr mandel, thrust::complex<T> z, const thrust::complex<T> c0, const T d, const unsigned N) {
+template<class T> __global__ void logisticMapCalcKernel(cudaPitchedPtr mandel, thrust::complex<T> z0, const thrust::complex<T> c0, const T d, unsigned i, const unsigned N) {
 	unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	const thrust::complex<T> c(c0.real() + x*d, T(0.0));
-	unsigned i = 0;
-	while (i < N && abs(z) < T(2.0)) {
-		z = z*z + c;
-		x = static_cast<unsigned int>((c.real()-c0.real())/d);
-		y = static_cast<unsigned int>((z.real()-c0.imag())/d);
-		if (x < mandel.xsize && y < mandel.ysize) {
-			MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
-			atomicAdd(&(pt->hits),1);
+	MandelPoint<T> *p = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+	thrust::complex<T> z(i == 0 ? z0 : p->z);
+	if (i == 0) p->pathIterations = 0;
+	if (p->iterations < N && i == p->pathIterations) {
+		for(;;) {
+			if (i >= N) {
+				p->pathIterations = i;
+				p->z = z;
+				break;
+			}
+			x = static_cast<unsigned int>((c.real()-c0.real())/d);
+			y = static_cast<unsigned int>((z.real()-c0.imag())/d);
+			if (x < mandel.xsize && y < mandel.ysize) {
+				MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
+				atomicAdd(&(pt->hits),1);
+			}
+			z = z*z + c;
+			++i;
 		}
-		++i;
 	}
 }
 
@@ -366,7 +375,8 @@ template<class T> bool runLogisticMap(GLuint w, GLuint h, const std::complex<T>&
 					const T d = zoom/D;
 					const dim3 size(w, h);
 					clearHitsKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal);
-					logisticMapCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, _z0, _c0, d, iter);
+					mandelbrotKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, _z0, _c0, d, 0, iter);
+					logisticMapCalcKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, _z0, _c0, d, 0, iter);
 					size_t sharedMemSize = g_dimBlock.x*g_dimBlock.y*sizeof(unsigned int);
 					calculateMaxHitKernel<T><<<dimGrid, g_dimBlock, sharedMemSize>>>(g_fractal, g_maxHit);
 					buddhaPaintKernel<T><<<dimGrid, g_dimBlock>>>(g_fractal, iter, g_maxHit);
