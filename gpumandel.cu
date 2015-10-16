@@ -205,7 +205,7 @@ template<class T> __global__ void buddhaPaintKernel(cudaPitchedPtr mandel, unsig
 	const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
 	const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
 	MandelPoint<T> *pt = reinterpret_cast<MandelPoint<T>*>(reinterpret_cast<char*>(mandel.ptr)+x*sizeof(MandelPoint<T>)+y*mandel.pitch);
-	float i = N * (pt->hits) / float(*maxIter);
+	float i = N*pt->hits / float(*maxIter);
 	float4 c = make_float4(.3f*i, i, .7f*i, 1.0f);
 	surf2Dwrite(c, g_surf, x*sizeof(c), y);
 }

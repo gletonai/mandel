@@ -1,10 +1,10 @@
 // copyright by letonga 2015
 
-#include "glwidget.h"
-#include "gpumandel.h"
 #include <algorithm>
 #include <cfloat>
 #include <iostream>
+#include "gpumandel.h"
+#include "glwidget.h"
 
 GLWidget::GLWidget(QWidget *parent, QGLWidget *shareWidget)
     : QGLWidget(parent, shareWidget)
