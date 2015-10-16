@@ -4,7 +4,7 @@
 #include "glwidget.h"
 
 window::window() {
-    GLWidget *glw = new GLWidget(this);
+    GLWidget *glw = new GLWidget(QGLFormat(QGL::DoubleBuffer), this);
     setCentralWidget(glw);
 	
 	QMenuBar *mb = menuBar();
@@ -71,6 +71,6 @@ window::window() {
 window::~window() {
 }
 
-#ifndef WIN32
-    #include "window.moc"
+#if QT_VERSION < QT_VERSION_CHECK(5,0,0)
+	#include "window.moc"
 #endif

@@ -6,14 +6,25 @@
 #include "gpumandel.h"
 #include "glwidget.h"
 
-GLWidget::GLWidget(QWidget *parent, QGLWidget *shareWidget)
-    : QGLWidget(parent, shareWidget)
+GLWidget::GLWidget(const QGLFormat &format, QWidget *parent, const QGLWidget *shareWidget, Qt::WindowFlags f)
+    : QGLWidget(format, parent, shareWidget, f)
 	, m_font("Currier", 10)
 	, m_showHud(true)
-	, m_texture(0), m_textureWidth(0), m_textureHeight(0)
-	, m_lastPos(0,0), m_isMoving(false), m_isMovingSecondary(false), m_isChangingMaxIter(false)
+	, m_texture(0)
+	, m_textureWidth(0)
+	, m_textureHeight(0)
+	, m_lastPos(0,0)
+	, m_isMoving(false)
+	, m_isMovingSecondary(false)
+	, m_isChangingMaxIter(false)
 	, m_set(MandelbrotSet)
-	, m_maxIter(32), m_maxZoom(5.0), m_zoom(5.0), m_preceise(true), m_frameTime(0.0)
+	, m_iter(0)
+	, m_iterPerFrame(32)
+	, m_maxIter(32)
+	, m_maxZoom(5.0)
+	, m_zoom(5.0)
+	, m_preceise(true)
+	, m_frameTime(0.0)
 	, m_z0(0.0,0.0)
 	, m_c0(0.0,0.0)
 {
@@ -21,6 +32,8 @@ GLWidget::GLWidget(QWidget *parent, QGLWidget *shareWidget)
 	m_rowHeight = m.height();
 	m_titleColumnWidth = m.width("Iterations: ");
 	m_columnWidth = m.width("9.999999e+99+i*9.999999e+99");
+	
+	connect(&m_timer, SIGNAL(timeout()), this, SLOT(makeObject()));
 }
 
 GLWidget::~GLWidget() {
@@ -47,15 +60,13 @@ void GLWidget::initializeGL() {
 	m_textureWidth = desktop.width();
 	m_textureHeight = desktop.height();
 	m_texture = registerTexture(m_textureWidth, m_textureHeight);
+	m_iter = 0;
 	makeObject();
 }
 
 void GLWidget::paintEvent(QPaintEvent *event) {
 	if (m_showHud) {
 		QPainter painter(this);
-	//	painter.setPen(Qt::NoPen);
-	//	painter.setBrush(Qt::NoBrush);
-	//	painter.drawRect(rect());
 		glPushAttrib(GL_ALL_ATTRIB_BITS);
 		paintGL();
 		glPopAttrib();
@@ -89,7 +100,8 @@ void GLWidget::drawHud(QPainter *painter) {
 	y += m_rowHeight;
 	
 	painter->drawText(QRect(x, y, m_titleColumnWidth, m_rowHeight), Qt::AlignLeft, "Iterations:");
-	msg.sprintf("%u", m_maxIter);
+	if (m_iter < m_maxIter)	msg.sprintf("%u %3.1f%%", m_maxIter, 100*m_iter/float(m_maxIter));
+	else					msg.sprintf("%u", m_maxIter);
 	painter->drawText(QRect(x+m_titleColumnWidth, y, m_columnWidth, m_rowHeight), Qt::AlignLeft, msg);
 	y += m_rowHeight;
 
@@ -113,10 +125,11 @@ void GLWidget::paintGL() {
 	glEnable(GL_TEXTURE_2D);
 	glDisable(GL_LIGHTING);
 	glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-    glLoadIdentity();
-    glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+	
+	glLoadIdentity();
+	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glBindTexture(GL_TEXTURE_2D, m_texture);
-    glColor4f(1.0f,1.0f,1.0f,1.0f);
+	glColor4f(1.0f,1.0f,1.0f,1.0f);
 	glBegin(GL_QUADS);
 		glTexCoord2f(0.0f, height()/(float)m_textureHeight);
 		glVertex2f(0.0f, height());
@@ -139,57 +152,58 @@ void GLWidget::resizeGL(int width, int height) {
     glLoadIdentity();
     glOrtho(0, width, 0, height, -1.0, 1.0);
     glMatrixMode(GL_MODELVIEW);
+	m_iter = 0;
 	makeObject();
 }
 
 void GLWidget::useFloat() {
 	m_preceise = false;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::useDouble() {
 	m_preceise = true;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::selectMandelbrot() {
 	m_set = MandelbrotSet;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::selectJulia() {
 	m_set = JuliaSet;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::selectBuddha() {
-	m_set = BuddhaBrot;
+	m_set = Buddhabrot;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::selectAntiBuddha() {
-	m_set = AntiBuddhaBrot;
+	m_set = AntiBuddhabrot;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::selectLogisticMap() {
 	m_set = LogisticMap;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::resetVars() {
 	m_z0 = std::complex<double>(0.0,0.0);
 	m_c0 = std::complex<double>(0.0,0.0);
 	m_zoom = m_maxZoom;
+	m_iter = 0;
 	makeObject();
-	update();
 }
 
 void GLWidget::toggleHud() {
@@ -216,8 +230,8 @@ void GLWidget::mouseMoveEvent(QMouseEvent *event) {
 		int D = std::max(width(), height());
 		switch (m_set) {
 			case MandelbrotSet:
-			case BuddhaBrot:
-			case AntiBuddhaBrot:
+			case Buddhabrot:
+			case AntiBuddhabrot:
 			case LogisticMap:
 				if (m_isMoving) {
                     m_c0 += std::complex<double>(m_zoom*-dx/D, m_zoom*dy/D);
@@ -233,8 +247,8 @@ void GLWidget::mouseMoveEvent(QMouseEvent *event) {
 				}
 				break;
 		}
+		m_iter = 0;
 		makeObject();
-		update();
 	}
     m_lastPos = event->pos();
 }
@@ -250,11 +264,9 @@ void GLWidget::mouseReleaseEvent(QMouseEvent *event) {
 	} else if (button == Qt::XButton1) {
 		m_maxIter -= (m_maxIter>>2);
 		makeObject();
-		update();
 	} else if (button == Qt::XButton2) {
 		m_maxIter += (m_maxIter>>1);
 		makeObject();
-		update();
 	}
 }
 
@@ -263,7 +275,6 @@ void GLWidget::wheelEvent(QWheelEvent *event) {
 		if (event->delta() > 0) m_maxIter += (m_maxIter>>1);
 		else m_maxIter -= (m_maxIter>>2);
 		makeObject();
-		update();
 	} else {
 		double d = 0.001*(double)event->delta();
 		int minDim = std::min(width(), height());
@@ -271,53 +282,67 @@ void GLWidget::wheelEvent(QWheelEvent *event) {
 		m_zoom *= (1.0 - d);
 		if (m_zoom > m_maxZoom)	m_zoom = m_maxZoom;
 		if (m_zoom < limit) m_zoom = limit;
+		m_iter = 0;
 		makeObject();
-		update();
 	}
 }
 
 void GLWidget::makeObject() {
-	if (m_preceise) {
-		switch (m_set) {
-			case MandelbrotSet:
-				runMandelbrot<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case JuliaSet:
-				runJulia<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case BuddhaBrot:
-				runBuddha<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case AntiBuddhaBrot:
-				runAntiBuddha<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case LogisticMap:
-				runLogisticMap<double>(width(), height(), m_z0, m_c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-		}
-	} else {
-		std::complex<float> z0(m_z0.real(), m_z0.imag());
-		std::complex<float> c0(m_c0.real(), m_c0.imag());
-		switch (m_set) {
-			case MandelbrotSet:
-				runMandelbrot<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case JuliaSet:
-				runJulia<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case BuddhaBrot:
-				runBuddha<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case AntiBuddhaBrot:
-				runBuddha<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-			case LogisticMap:
-				runLogisticMap<float>(width(), height(), z0, c0, m_zoom, m_maxIter, &m_frameTime);
-				break;
-		}
+	unsigned di = std::min(m_iterPerFrame, m_maxIter - m_iter);
+	m_frameTime = calculate(m_set, m_preceise, width(), height(), m_z0, m_c0, m_zoom, m_iter, m_iter + di);
+	m_iter += di;
+	update();
+	if (m_iter < m_maxIter) {
+		m_timer.setSingleShot(true);
+		m_timer.setInterval(int(1000/60.f+.5f));
+		m_timer.start();
 	}
 }
 
-#ifndef WIN32
+float GLWidget::calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter) {
+	float frameTime = 0.f;
+	if (preceise) {
+		switch (set) {
+			case MandelbrotSet:
+				runMandelbrot<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
+				break;
+			case JuliaSet:
+				runJulia<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
+				break;
+			case Buddhabrot:
+				runBuddha<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
+				break;
+			case AntiBuddhabrot:
+				runAntiBuddha<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
+				break;
+			case LogisticMap:
+				runLogisticMap<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
+				break;
+		}
+	} else {
+		std::complex<float> z0f(z0.real(), z0.imag());
+		std::complex<float> c0f(c0.real(), c0.imag());
+		switch (set) {
+			case MandelbrotSet:
+				runMandelbrot<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
+				break;
+			case JuliaSet:
+				runJulia<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
+				break;
+			case Buddhabrot:
+				runBuddha<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
+				break;
+			case AntiBuddhabrot:
+				runBuddha<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
+				break;
+			case LogisticMap:
+				runLogisticMap<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
+				break;
+		}
+	}
+	return frameTime;
+}
+
+#if QT_VERSION < QT_VERSION_CHECK(5,0,0)
     #include "glwidget.moc"
 #endif

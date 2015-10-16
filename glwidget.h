@@ -1,8 +1,8 @@
-// copyright by letonga 2015
-
 #pragma once
 #ifndef GLWIDGET_H
 #define GLWIDGET_H
+
+// copyright by letonga 2015
 
 #include <QtGlobal>
 #if QT_VERSION >= QT_VERSION_CHECK(5,0,0)
@@ -18,9 +18,14 @@ class GLWidget : public QGLWidget
 	Q_OBJECT
 
 public:
-	enum FractalType {MandelbrotSet, JuliaSet, BuddhaBrot, AntiBuddhaBrot, LogisticMap};
+	enum FractalType {MandelbrotSet, JuliaSet, Buddhabrot, AntiBuddhabrot, LogisticMap};
 	
-	GLWidget(QWidget *parent = 0, QGLWidget *shareWidget = 0);
+	GLWidget(
+		const QGLFormat &format, 
+		QWidget *parent = NULL, 
+		const QGLWidget *shareWidget = NULL, 
+		Qt::WindowFlags f = 0
+	);
     virtual ~GLWidget();
 
     QSize minimumSizeHint() const;
@@ -36,19 +41,23 @@ public slots:
 	void selectLogisticMap();
 	void resetVars();
 	void toggleHud();
-
+	
+protected slots:
+	void makeObject();
+	
 protected:
 	void paintEvent(QPaintEvent *event);
 	void drawHud(QPainter *painter);
 	void initializeGL();
 	void paintGL();
     void resizeGL(int width, int height);
-	void makeObject();
 
 	void mousePressEvent(QMouseEvent *event);
     void mouseMoveEvent(QMouseEvent *event);
     void mouseReleaseEvent(QMouseEvent *event);
 	void wheelEvent(QWheelEvent *event);
+	
+	static float calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter);
 	
 	QFont	m_font;
 	int 	m_rowHeight;
@@ -63,6 +72,8 @@ protected:
 	bool	m_isMoving, m_isMovingSecondary, m_isChangingMaxIter;
 
 	FractalType				m_set;
+	unsigned				m_iter;
+	unsigned				m_iterPerFrame;
 	unsigned				m_maxIter;
 	std::complex<double>	m_z0;
 	std::complex<double>	m_c0;
@@ -70,6 +81,8 @@ protected:
 	double					m_maxZoom;
 	bool					m_preceise;
 	float					m_frameTime;
+	
+	QTimer	m_timer;
 };
 
 #endif
