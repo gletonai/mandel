@@ -1,7 +1,8 @@
 // copyright by letonga 2015
 
 #ifdef WIN32
-    #include <Windows.h>
+	#define NOMINMAX
+	#include <Windows.h>
 	#ifndef GL_RGBA32F
 		#define GL_RGBA32F 0x8814
 	#endif

@@ -5,7 +5,8 @@
 #define GPU_MANDEL_H
 
 #ifdef WIN32
-	#include <Windows.h>
+        #define NOMINMAX
+        #include <Windows.h>
 #endif
 #include <GL/gl.h>
 #include <complex>

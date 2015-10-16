@@ -27,7 +27,9 @@ endif()
 
 set(mandel_SRCS glwidget.cpp window.cpp main.cpp gpumandel.cu)
 
-if(NOT WIN32)
+if(WIN32)
+    list(APPEND CMAKE_CXX_FLAGS "/arch:x64 /Ox /Wall")
+else()
 	list(APPEND CMAKE_CXX_FLAGS "-std=c++11 -O2 -march=native -Wall")
 endif()
 list(APPEND CUDA_NVCC_FLAGS --compiler-options -fno-strict-aliasing -lineinfo -use_fast_math -Xptxas -dlcm=cg)
