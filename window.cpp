@@ -4,7 +4,7 @@
 #include "glwidget.h"
 
 window::window() {
-    GLWidget *glw = new GLWidget(QGLFormat(QGL::DoubleBuffer), this);
+    GLWidget *glw = new GLWidget(QGLFormat(QGL::DoubleBuffer|QGL::Rgba), this);
     setCentralWidget(glw);
 	
 	QMenuBar *mb = menuBar();
