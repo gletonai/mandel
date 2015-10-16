@@ -289,7 +289,10 @@ void GLWidget::wheelEvent(QWheelEvent *event) {
 
 void GLWidget::makeObject() {
 	unsigned di = std::min(m_iterPerFrame, m_maxIter - m_iter);
-	m_frameTime = calculate(m_set, m_preceise, width(), height(), m_z0, m_c0, m_zoom, m_iter, m_iter + di);
+	float ft = calculate(m_set, m_preceise, width(), height(), m_z0, m_c0, m_zoom, m_iter, m_iter + di);
+	if (di == m_iterPerFrame) {
+		m_frameTime = ft;
+	}
 	m_iter += di;
 	update();
 	if (m_iter < m_maxIter) {

@@ -14,10 +14,16 @@
 class window : public QMainWindow
 {
 	Q_OBJECT
+	
+public slots:
+	void toggleFullScreen();
 
 public:
 	window();
 	virtual ~window();
+	
+protected:
+	virtual void keyReleaseEvent(QKeyEvent*);
 };
 
 #endif // window_H

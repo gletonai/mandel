@@ -59,6 +59,10 @@ window::window() {
 		resetAction->setShortcut(QKeySequence(Qt::Key_R));
 		connect(resetAction, SIGNAL(triggered()), glw, SLOT(resetVars()));
 
+		QAction* fullScreenAction = new QAction("Full Screen", this);
+//		fullScreenAction->setShortcut(QKeySequence(Qt::Key_F11));
+		connect(fullScreenAction, SIGNAL(triggered()), this, SLOT(toggleFullScreen()));
+
 		QMenu *m = mb->addMenu("View");
 		m->addAction(hudAction);
 		m->addAction(mandelbrotAction);
@@ -67,10 +71,29 @@ window::window() {
 		m->addAction(antiBuddhaAction);
 		m->addAction(logisticMapAction);
 		m->addAction(resetAction);
+		m->addAction(fullScreenAction);
 	}	
 }
 
 window::~window() {
+}
+
+void window::toggleFullScreen() {
+	if (!isFullScreen()) {
+		showFullScreen();
+		menuBar()->setHidden(true);
+	} else {
+		showNormal();
+		menuBar()->setHidden(false);
+	}
+}
+
+void window::keyReleaseEvent(QKeyEvent* event)
+{
+    QWidget::keyReleaseEvent(event);
+	if (event->key() == Qt::Key_F11) {
+		toggleFullScreen();
+	}
 }
 
 #if QT_VERSION < QT_VERSION_CHECK(5,0,0)
