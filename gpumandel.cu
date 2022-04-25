@@ -13,7 +13,7 @@
 #include <vector>
 #include <cuda_runtime.h>
 #include <cuda_gl_interop.h>
-#include <surface_functions.hpp>
+//#include <surface_functions.hpp>
 #include <thrust/complex.h>
 
 cudaEvent_t g_begin = NULL;
