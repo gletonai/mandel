@@ -2,11 +2,13 @@
 
 #include "window.h"
 #include "glwidget.h"
+#include <QSurfaceFormat>
 
 window::window() {
-	QGLFormat fmt(QGL::SampleBuffers|QGL::DoubleBuffer|QGL::Rgba);
-	fmt.setSwapInterval(1);
-    GLWidget *glw = new GLWidget(fmt, this);
+	QSurfaceFormat fmt;
+	fmt.setSamples(4);
+	QSurfaceFormat::setDefaultFormat(fmt);
+    GLWidget *glw = new GLWidget(this);
     setCentralWidget(glw);
 	
 	QMenuBar *mb = menuBar();
@@ -96,6 +98,3 @@ void window::keyReleaseEvent(QKeyEvent* event)
 	}
 }
 
-#if QT_VERSION < QT_VERSION_CHECK(5,0,0)
-	#include "window.moc"
-#endif

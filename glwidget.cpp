@@ -3,11 +3,13 @@
 #include <algorithm>
 #include <cfloat>
 #include <iostream>
+#include <QScreen>
+#include <QGuiApplication>
 #include "gpumandel.h"
 #include "glwidget.h"
 
-GLWidget::GLWidget(const QGLFormat &format, QWidget *parent, const QGLWidget *shareWidget, Qt::WindowFlags f)
-    : QGLWidget(format, parent, shareWidget, f)
+GLWidget::GLWidget(QWidget *parent, Qt::WindowFlags f)
+    : QOpenGLWidget(parent, f)
 	, m_font("Currier", 10)
 	, m_showHud(true)
 	, m_texture(0)
@@ -30,8 +32,8 @@ GLWidget::GLWidget(const QGLFormat &format, QWidget *parent, const QGLWidget *sh
 {
 	QFontMetrics m(m_font);
 	m_rowHeight = m.height();
-	m_titleColumnWidth = m.width("Iterations: ");
-	m_columnWidth = m.width("9.999999e+99+i*9.999999e+99");
+	m_titleColumnWidth = m.horizontalAdvance("Iterations: ");
+	m_columnWidth = m.horizontalAdvance("9.999999e+99+i*9.999999e+99");
 	
 	connect(&m_timer, SIGNAL(timeout()), this, SLOT(makeObject()));
 }
@@ -52,13 +54,14 @@ QSize GLWidget::sizeHint() const {
 }
 
 void GLWidget::initializeGL() {
+	initializeOpenGLFunctions();
 	if (m_texture) {
 		unregisterTexture(m_texture);
 		m_texture = 0;
 	}
-	QDesktopWidget desktop;
-	m_textureWidth = desktop.width();
-	m_textureHeight = desktop.height();
+	QScreen *screen = QGuiApplication::primaryScreen();
+	m_textureWidth = screen->geometry().width();
+	m_textureHeight = screen->geometry().height();
 	m_texture = registerTexture(m_textureWidth, m_textureHeight);
 	m_iter = 0;
 	makeObject();
@@ -67,12 +70,10 @@ void GLWidget::initializeGL() {
 void GLWidget::paintEvent(QPaintEvent *event) {
 	if (m_showHud) {
 		QPainter painter(this);
-		glPushAttrib(GL_ALL_ATTRIB_BITS);
 		paintGL();
-		glPopAttrib();
 		drawHud(&painter);
 	} else {
-		QGLWidget::paintEvent(event);
+		QOpenGLWidget::paintEvent(event);
 	}
 }
 
@@ -85,28 +86,28 @@ void GLWidget::drawHud(QPainter *painter) {
 	int x = 10;
 	int y = 10;
 	painter->drawText(QRect(x, y, m_titleColumnWidth, m_rowHeight), Qt::AlignLeft, "z:");
-	msg.sprintf("%g+i*%g", m_z0.real(), m_z0.imag());
+	msg = QString::asprintf("%g+i*%g", m_z0.real(), m_z0.imag());
 	painter->drawText(QRect(x+m_titleColumnWidth, y, m_columnWidth, m_rowHeight), Qt::AlignLeft, msg);
 	y += m_rowHeight;
 	
 	painter->drawText(QRect(x, y, m_titleColumnWidth, m_rowHeight), Qt::AlignLeft, "c:");
-	msg.sprintf("%g+i*%g", m_c0.real(), m_c0.imag());
+	msg = QString::asprintf("%g+i*%g", m_c0.real(), m_c0.imag());
 	painter->drawText(QRect(x+m_titleColumnWidth, y, m_columnWidth, m_rowHeight), Qt::AlignLeft, msg);
 	y += m_rowHeight;
 	
 	painter->drawText(QRect(x, y, m_titleColumnWidth, m_rowHeight), Qt::AlignLeft, "Zoom:");
-	msg.sprintf("%g", m_maxZoom/m_zoom);
+	msg = QString::asprintf("%g", m_maxZoom/m_zoom);
 	painter->drawText(QRect(x+m_titleColumnWidth, y, m_columnWidth, m_rowHeight), Qt::AlignLeft, msg);
 	y += m_rowHeight;
 	
 	painter->drawText(QRect(x, y, m_titleColumnWidth, m_rowHeight), Qt::AlignLeft, "Iterations:");
-	if (m_iter < m_maxIter)	msg.sprintf("%u %3.1f%%", m_maxIter, 100*m_iter/float(m_maxIter));
-	else					msg.sprintf("%u", m_maxIter);
+	if (m_iter < m_maxIter)	msg = QString::asprintf("%u %3.1f%%", m_maxIter, 100*m_iter/float(m_maxIter));
+	else					msg = QString::asprintf("%u", m_maxIter);
 	painter->drawText(QRect(x+m_titleColumnWidth, y, m_columnWidth, m_rowHeight), Qt::AlignLeft, msg);
 	y += m_rowHeight;
 
 	painter->drawText(QRect(x, y, m_titleColumnWidth, m_rowHeight), Qt::AlignLeft, "Fps:");
-	msg.sprintf("%3.2f", 1000.0f/m_frameTime);
+	msg = QString::asprintf("%3.2f", 1000.0f/m_frameTime);
 	painter->drawText(QRect(x+m_titleColumnWidth, y, m_columnWidth, m_rowHeight), Qt::AlignLeft, msg);
 	y += m_rowHeight;
 
@@ -115,31 +116,40 @@ void GLWidget::drawHud(QPainter *painter) {
 	y += m_rowHeight;
 	
 	painter->drawText(QRect(x, y, m_titleColumnWidth, m_rowHeight), Qt::AlignLeft, "Area:");
-	msg.sprintf("%ux%u", width(), height());
+	msg = QString::asprintf("%ux%u", width(), height());
 	painter->drawText(QRect(x+m_titleColumnWidth, y, m_columnWidth, m_rowHeight), Qt::AlignLeft, msg);
 	y += m_rowHeight;
 }
 
 void GLWidget::paintGL() {
-	glClearColor(0.0f,0.0f,0.0f,0.0f);
+	glClearColor(0.0f,0.0f,0.0f,1.0f);
 	glEnable(GL_TEXTURE_2D);
 	glDisable(GL_LIGHTING);
 	glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
-	
+
 	glLoadIdentity();
 	glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 	glBindTexture(GL_TEXTURE_2D, m_texture);
 	glColor4f(1.0f,1.0f,1.0f,1.0f);
+
+	// Calculate texture coordinates to display the portion matching widget size
+	float texCoordX = (float)width() / (float)m_textureWidth;
+	float texCoordY = (float)height() / (float)m_textureHeight;
+
+	// Clamp texture coordinates to valid range
+	texCoordX = std::min(texCoordX, 1.0f);
+	texCoordY = std::min(texCoordY, 1.0f);
+
 	glBegin(GL_QUADS);
-		glTexCoord2f(0.0f, height()/(float)m_textureHeight);
+		glTexCoord2f(0.0f, texCoordY);
 		glVertex2f(0.0f, height());
-		
-		glTexCoord2f(width()/(float)m_textureWidth, height()/(float)m_textureHeight);
+
+		glTexCoord2f(texCoordX, texCoordY);
 		glVertex2f(width(), height());
-		
-		glTexCoord2f(width()/(float)m_textureWidth, 0.0f);
+
+		glTexCoord2f(texCoordX, 0.0f);
 		glVertex2f(width(), 0.0f);
-		
+
 		glTexCoord2f(0.0f, 0.0f);
 		glVertex2f(0.0f, 0.0f);
 	glEnd();
@@ -216,7 +226,7 @@ void GLWidget::mousePressEvent(QMouseEvent *event) {
 	m_lastPos = event->pos();
 	if (button == Qt::LeftButton) {
 		m_isMoving = true;
-	} else if (button == Qt::MidButton) {
+	} else if (button == Qt::MiddleButton) {
 		m_isChangingMaxIter = true;
 	} else if (button == Qt::RightButton) {
 		m_isMovingSecondary = true;
@@ -224,8 +234,8 @@ void GLWidget::mousePressEvent(QMouseEvent *event) {
 }
 
 void GLWidget::mouseMoveEvent(QMouseEvent *event) {
-    int dx = event->x() - m_lastPos.x();
-    int dy = event->y() - m_lastPos.y();
+    int dx = event->position().x() - m_lastPos.x();
+    int dy = event->position().y() - m_lastPos.y();
 	if (m_isMoving || m_isMovingSecondary) {
 		int D = std::max(width(), height());
 		switch (m_set) {
@@ -257,7 +267,7 @@ void GLWidget::mouseReleaseEvent(QMouseEvent *event) {
 	const Qt::MouseButton& button = event->button();
 	if (button == Qt::LeftButton) {
 		m_isMoving = false;
-	} else if (button == Qt::MidButton) {
+	} else if (button == Qt::MiddleButton) {
 		m_isChangingMaxIter = false;
 	} else if (button == Qt::RightButton) {
 		m_isMovingSecondary = false;
@@ -271,12 +281,13 @@ void GLWidget::mouseReleaseEvent(QMouseEvent *event) {
 }
 
 void GLWidget::wheelEvent(QWheelEvent *event) {
+	int delta = event->angleDelta().y();
 	if (m_isChangingMaxIter) {
-		if (event->delta() > 0) m_maxIter += (m_maxIter>>1);
+		if (delta > 0) m_maxIter += (m_maxIter>>1);
 		else m_maxIter -= (m_maxIter>>2);
 		makeObject();
 	} else {
-		double d = 0.001*(double)event->delta();
+		double d = 0.001*(double)delta;
 		int minDim = std::min(width(), height());
 		double limit = .5*minDim*(m_preceise ? DBL_EPSILON : double(FLT_EPSILON));
 		m_zoom *= (1.0 - d);
@@ -336,7 +347,7 @@ float GLWidget::calculate(FractalType set, bool preceise, unsigned w, unsigned h
 				runBuddha<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
 				break;
 			case AntiBuddhabrot:
-				runBuddha<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
+				runAntiBuddha<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
 				break;
 			case LogisticMap:
 				runLogisticMap<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
@@ -346,6 +357,3 @@ float GLWidget::calculate(FractalType set, bool preceise, unsigned w, unsigned h
 	return frameTime;
 }
 
-#if QT_VERSION < QT_VERSION_CHECK(5,0,0)
-    #include "glwidget.moc"
-#endif

@@ -6,21 +6,20 @@
 
 #include <QtGlobal>
 #include <QtWidgets>
-#include <QtOpenGL>
+#include <QOpenGLWidget>
+#include <QOpenGLFunctions>
 #include <complex>
 
-class GLWidget : public QGLWidget
+class GLWidget : public QOpenGLWidget, protected QOpenGLFunctions
 {
 	Q_OBJECT
 
 public:
 	enum FractalType {MandelbrotSet, JuliaSet, Buddhabrot, AntiBuddhabrot, LogisticMap};
-	
+
 	GLWidget(
-		const QGLFormat &format, 
-		QWidget *parent = NULL, 
-		const QGLWidget *shareWidget = NULL, 
-		Qt::WindowFlags f = 0
+		QWidget *parent = nullptr,
+		Qt::WindowFlags f = Qt::WindowFlags()
 	);
     virtual ~GLWidget();
 

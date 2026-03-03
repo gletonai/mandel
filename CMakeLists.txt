@@ -1,48 +1,90 @@
-# copyright by letonga 2015
+cmake_minimum_required(VERSION 3.20)
 
-cmake_minimum_required(VERSION 2.8.12)
-project(mandel)
+# Project
+project(mandel LANGUAGES CXX)
 
+# C++17 for Qt6
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# Find Qt6 packages
+find_package(Qt6 REQUIRED COMPONENTS Core Widgets OpenGLWidgets OpenGL)
+
+# Find CUDA
+find_package(CUDAToolkit REQUIRED)
+
+# Enable automoc for Qt
 set(CMAKE_AUTOMOC ON)
-set(CMAKE_INCLUDE_CURRENT_DIR ON)
-find_package(CUDA REQUIRED)
-find_package(OpenGL REQUIRED)
-find_package(Qt5Widgets REQUIRED)
-find_package(Qt5OpenGL REQUIRED)
-add_definitions(${Qt5Widgets_DEFINITIONS})
-add_definitions(${Qt5OpenGL_DEFINITIONS})
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
 
-if(WIN32)
-    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} /SUBSYSTEM:WINDOWS")
-endif()
+# Source files
+set(SOURCES
+    main.cpp
+    window.cpp
+    glwidget.cpp
+)
 
-include(FindCUDA)
-include_directories(${Qt5Widgets_INCLUDE_DIRS} ${Qt5OpenGL_INCLUDE_DIRS} ${OPENGL_INCLUDE_DIR} ${CUDA_INCLUDE_DIRS} ${CMAKE_CURRENT_BINARY_DIR})
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${Qt5Widgets_EXECUTABLE_COMPILE_FLAGS} ${Qt5OpenGL_EXECUTABLE_COMPILE_FLAGS}")
-set(mandel_SRCS glwidget.cpp window.cpp main.cpp gpumandel.cu)
+# Header files
+set(HEADERS
+    window.h
+    glwidget.h
+    gpumandel.h
+)
 
-if(WIN32)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /arch:x64 /Ox /Wall")
-    set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} --compiler-options -lineinfo -use_fast_math -Xptxas -dlcm=cg")
-else()
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++17 -O2 -march=native -Wall")
-    set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} --compiler-options -fno-strict-aliasing -lineinfo -use_fast_math -Xptxas -dlcm=cg")
-endif()
+# CUDA file
+set(CUDA_SOURCES
+    gpumandel.cu
+)
 
-#set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -gencode arch=compute_20,code=sm_21")
-#set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -gencode arch=compute_30,code=sm_30")
-set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -gencode arch=compute_35,code=sm_35")
-set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -gencode arch=compute_50,code=sm_50")
-set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -gencode arch=compute_50,code=sm_52")
-set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -gencode arch=compute_60,code=sm_60")
-set(CUDA_NVCC_FLAGS "${CUDA_NVCC_FLAGS} -gencode arch=compute_60,code=sm_61")
+# Find nvcc
+set(CUDA_NVCC ${CUDAToolkit_NVCC_EXECUTABLE})
 
-if(WIN32)
-    cuda_add_executable(mandel WIN32 ${mandel_SRCS} ${CUDA_SOURCES})
-else()
-    cuda_add_executable(mandel ${mandel_SRCS} ${CUDA_SOURCES})
-endif()
+# CUDA architecture flags (Pascal 6.1 and newer)
+set(CUDA_ARCH_FLAGS
+    -gencode arch=compute_61,code=sm_61
+    -gencode arch=compute_70,code=sm_70
+    -gencode arch=compute_75,code=sm_75
+    -gencode arch=compute_80,code=sm_80
+    -gencode arch=compute_86,code=sm_86
+    -gencode arch=compute_89,code=sm_89
+    -gencode arch=compute_90,code=sm_90
+)
 
-qt5_use_modules(mandel Widgets OpenGL)
-target_link_libraries(mandel ${Qt5Widgets_LIBRARIES} ${Qt5OpenGL_LIBRARIES} ${CUDA_LIBRARIES} ${OPENGL_gl_LIBRARY})
-install(TARGETS mandel RUNTIME DESTINATION bin)
+# Custom command to compile CUDA file
+set(CUDA_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gpumandel.o)
+add_custom_command(
+    OUTPUT ${CUDA_OUTPUT}
+    COMMAND ${CUDA_NVCC} -c ${CMAKE_CURRENT_SOURCE_DIR}/gpumandel.cu
+            -o ${CUDA_OUTPUT}
+            -I${CUDAToolkit_INCLUDE_DIRS}
+            ${CUDA_ARCH_FLAGS}
+            -std=c++17
+            --expt-relaxed-constexpr
+            -Xcompiler -fPIC
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gpumandel.cu
+    COMMENT "Compiling CUDA source gpumandel.cu"
+)
+
+add_custom_target(cuda_compile DEPENDS ${CUDA_OUTPUT})
+
+# Add executable
+add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS})
+add_dependencies(${PROJECT_NAME} cuda_compile)
+
+# Include directories
+target_include_directories(${PROJECT_NAME} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CUDAToolkit_INCLUDE_DIRS}
+)
+
+# Link libraries
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    Qt6::Core
+    Qt6::Widgets
+    Qt6::OpenGLWidgets
+    Qt6::OpenGL
+    ${CUDA_OUTPUT}
+    CUDA::cudart
+    CUDA::cuda_driver
+)
