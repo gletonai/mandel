@@ -116,68 +116,6 @@ __global__ void juliaKernel(cudaPitchedPtr julia, const thrust::complex<T> z0, c
     }
 }
 
-template<class T>
-__global__ void buddhaCalcKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, unsigned begIter, unsigned endIter, const unsigned N) {
-    const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
-    const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
-    if (x >= mandel.xsize || y >= mandel.ysize) return;
-
-    const thrust::complex<T> c(c0.real() + x * d, c0.imag() + y * d);
-    MandelPoint<T> *p = getPoint<T>(mandel, x, y);
-
-    // Only process points that escape within [begIter, endIter)
-    if (p->iterations < begIter || p->iterations >= endIter) return;
-
-    // Trace the FULL orbit path from z0
-    // Each point gets accumulated exactly once when its escape iteration is processed
-    thrust::complex<T> z = z0;
-    for (unsigned i = 0; i < p->iterations; ++i) {
-        // Map z to pixel coordinates
-        int px = static_cast<int>((z.real() - c0.real()) / d);
-        int py = static_cast<int>((z.imag() - c0.imag()) / d);
-
-        // Check bounds and accumulate hit
-        if (px >= 0 && px < (int)mandel.xsize && py >= 0 && py < (int)mandel.ysize) {
-            MandelPoint<T> *pt = getPoint<T>(mandel, px, py);
-            atomicAdd(&(pt->hits), 1);
-        }
-
-        // Next iteration
-        z = z * z + c;
-    }
-}
-
-template<class T>
-__global__ void antiBuddhaCalcKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, unsigned begIter, unsigned endIter, const unsigned N) {
-    const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
-    const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
-    if (x >= mandel.xsize || y >= mandel.ysize) return;
-
-    const thrust::complex<T> c(c0.real() + x * d, c0.imag() + y * d);
-    MandelPoint<T> *p = getPoint<T>(mandel, x, y);
-
-    // Only process points that DON'T escape (iterations == N)
-    // Process them when we've reached the end of mandelbrot computation
-    if (p->iterations != N) return;
-    if (endIter < N) return; // Only process after all mandelbrot iterations done
-
-    // Trace the FULL orbit path from z0 up to N iterations
-    thrust::complex<T> z = z0;
-    for (unsigned i = 0; i < N; ++i) {
-        // Map z to pixel coordinates
-        int px = static_cast<int>((z.real() - c0.real()) / d);
-        int py = static_cast<int>((z.imag() - c0.imag()) / d);
-
-        // Check bounds and accumulate hit
-        if (px >= 0 && px < (int)mandel.xsize && py >= 0 && py < (int)mandel.ysize) {
-            MandelPoint<T> *pt = getPoint<T>(mandel, px, py);
-            atomicAdd(&(pt->hits), 1);
-        }
-
-        // Next iteration
-        z = z * z + c;
-    }
-}
 
 // Random sampling kernels for Buddhabrot - provides consistent density regardless of zoom
 // Each thread generates random c values and traces their orbits
@@ -519,16 +457,24 @@ bool runBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::com
             }
         }
 
-        // Use random sampling instead of pixel-based sampling
-        // Calculate view bounds for random sampling
-        T minX = _c0.real();
-        T maxX = _c0.real() + w * d;
-        T minY = _c0.imag();
-        T maxY = _c0.imag() + h * d;
+        // Hybrid sampling: view region expanded by 2x to catch orbits passing through
+        // This ensures we sample c values whose orbits go through the visible area
+        T viewMinX = _c0.real();
+        T viewMaxX = _c0.real() + w * d;
+        T viewMinY = _c0.imag();
+        T viewMaxY = _c0.imag() + h * d;
+        T cx = (viewMinX + viewMaxX) / T(2);
+        T cy = (viewMinY + viewMaxY) / T(2);
+        T rx = (viewMaxX - viewMinX);
+        T ry = (viewMaxY - viewMinY);
+        // Expand by 3x to catch orbits that pass through view
+        T minX = cx - rx * T(1.5);
+        T maxX = cx + rx * T(1.5);
+        T minY = cy - ry * T(1.5);
+        T maxY = cy + ry * T(1.5);
 
-        // Number of random samples per frame - constant regardless of zoom
-        // This ensures consistent sampling density at all zoom levels
-        unsigned int samplesPerThread = 64; // Fixed number of samples per thread per frame
+        // High sample count for density
+        unsigned int samplesPerThread = 2048;
 
         unsigned int numThreads = g_ctx.dimGrid.x * g_ctx.dimGrid.y * g_ctx.dimBlock.x * g_ctx.dimBlock.y;
 
@@ -577,15 +523,23 @@ bool runAntiBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std:
             }
         }
 
-        // Use random sampling instead of pixel-based sampling
-        // Calculate view bounds for random sampling
-        T minX = _c0.real();
-        T maxX = _c0.real() + w * d;
-        T minY = _c0.imag();
-        T maxY = _c0.imag() + h * d;
+        // For Anti-Buddha: sample from view region expanded by 2x
+        // Need dense sampling since Mandelbrot set has measure zero
+        T viewMinX = _c0.real();
+        T viewMaxX = _c0.real() + w * d;
+        T viewMinY = _c0.imag();
+        T viewMaxY = _c0.imag() + h * d;
+        T cx = (viewMinX + viewMaxX) / T(2);
+        T cy = (viewMinY + viewMaxY) / T(2);
+        T rx = (viewMaxX - viewMinX);
+        T ry = (viewMaxY - viewMinY);
+        T minX = cx - rx * T(1.5);
+        T maxX = cx + rx * T(1.5);
+        T minY = cy - ry * T(1.5);
+        T maxY = cy + ry * T(1.5);
 
-        // Number of random samples per frame - constant regardless of zoom
-        unsigned int samplesPerThread = 64;
+        // Much higher sample count for Anti-Buddha (rare to hit non-escaping points)
+        unsigned int samplesPerThread = 4096;
 
         unsigned int numThreads = dimGrid.x * dimGrid.y * g_ctx.dimBlock.x * g_ctx.dimBlock.y;
 
@@ -650,10 +604,10 @@ void listDevices() {
         {(KernelFunc)mandelbrotKernel<float>, "mandelbrotKernel<float>"},
         {(KernelFunc)juliaKernel<double>, "juliaKernel<double>"},
         {(KernelFunc)juliaKernel<float>, "juliaKernel<float>"},
-        {(KernelFunc)buddhaCalcKernel<double>, "buddhaCalcKernel<double>"},
-        {(KernelFunc)buddhaCalcKernel<float>, "buddhaCalcKernel<float>"},
-        {(KernelFunc)antiBuddhaCalcKernel<double>, "antiBuddhaCalcKernel<double>"},
-        {(KernelFunc)antiBuddhaCalcKernel<float>, "antiBuddhaCalcKernel<float>"},
+        {(KernelFunc)buddhaRandomKernel<double>, "buddhaRandomKernel<double>"},
+        {(KernelFunc)buddhaRandomKernel<float>, "buddhaRandomKernel<float>"},
+        {(KernelFunc)antiBuddhaRandomKernel<double>, "antiBuddhaRandomKernel<double>"},
+        {(KernelFunc)antiBuddhaRandomKernel<float>, "antiBuddhaRandomKernel<float>"},
         {(KernelFunc)logisticMapCalcKernel<double>, "logisticMapCalcKernel<double>"},
         {(KernelFunc)logisticMapCalcKernel<float>, "logisticMapCalcKernel<float>"},
         {(KernelFunc)clearHitsKernel<double>, "clearHitsKernel<double>"},
@@ -661,7 +615,11 @@ void listDevices() {
         {(KernelFunc)calculateMaxHitKernel<double>, "calculateMaxHitKernel<double>"},
         {(KernelFunc)calculateMaxHitKernel<float>, "calculateMaxHitKernel<float>"},
         {(KernelFunc)buddhaPaintKernel<double>, "buddhaPaintKernel<double>"},
-        {(KernelFunc)buddhaPaintKernel<float>, "buddhaPaintKernel<float>"}
+        {(KernelFunc)buddhaPaintKernel<float>, "buddhaPaintKernel<float>"},
+        {(KernelFunc)initRandomKernel<double>, "initRandomKernel<double>"},
+        {(KernelFunc)initRandomKernel<float>, "initRandomKernel<float>"},
+        {(KernelFunc)paintKernel<double>, "paintKernel<double>"},
+        {(KernelFunc)paintKernel<float>, "paintKernel<float>"}
     };
 
     int blockSize = g_ctx.dimBlock.x * g_ctx.dimBlock.y;
