@@ -76,6 +76,11 @@ src_compile() {
 	cmake_src_compile
 }
 
+src_install() {
+	# CMakeLists.txt doesn't have an install target, install manually
+	dobin "${BUILD_DIR}/mandel"
+}
+
 pkg_postinst() {
 	elog "Mandel has been installed successfully!"
 	elog "This package requires NVIDIA GPU with CUDA support to run."
