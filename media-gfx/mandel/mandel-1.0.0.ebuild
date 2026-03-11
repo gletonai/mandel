@@ -85,6 +85,12 @@ src_compile() {
 src_install() {
 	# CMakeLists.txt doesn't have an install target, install manually
 	dobin "${BUILD_DIR}/mandel"
+
+	# Install icon
+	newicon "${S}/Mandel.png" "mandel.png"
+
+	# Create and install .desktop file
+	make_desktop_entry mandel "Mandel" mandel "Graphics;Education;Science;"
 }
 
 pkg_postinst() {
