@@ -3,7 +3,7 @@
 
 EAPI=8
 
-inherit cmake cuda
+inherit cmake cuda desktop
 
 DESCRIPTION="GPU-accelerated Mandelbrot set renderer using CUDA and Qt6"
 HOMEPAGE="https://bitbucket.org/letonga/mandel"
@@ -29,6 +29,7 @@ DEPEND="
 
 BDEPEND="
 	dev-build/cmake
+	media-gfx/imagemagick	# for icon scaling
 "
 
 src_unpack() {
@@ -86,8 +87,11 @@ src_install() {
 	# CMakeLists.txt doesn't have an install target, install manually
 	dobin "${BUILD_DIR}/mandel"
 
-	# Install icon
-	newicon "${S}/Mandel.png" "mandel.png"
+	# Install icon at standard sizes
+	local size
+	for size in 16 32 48 64 128 256; do
+		newicon -s ${size} "${S}/Mandel.png" "mandel.png"
+	done
 
 	# Create and install .desktop file
 	make_desktop_entry mandel "Mandel" mandel "Graphics;Education;Science;"
