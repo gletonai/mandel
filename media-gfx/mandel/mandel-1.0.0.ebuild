@@ -27,9 +27,10 @@ DEPEND="
 	dev-build/cmake
 "
 
+# ImageMagick needed for icon scaling
 BDEPEND="
 	dev-build/cmake
-	media-gfx/imagemagick	# for icon scaling
+	media-gfx/imagemagick
 "
 
 src_unpack() {
