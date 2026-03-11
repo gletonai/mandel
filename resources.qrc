@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Mandel.png</file>
+    </qresource>
+</RCC>
