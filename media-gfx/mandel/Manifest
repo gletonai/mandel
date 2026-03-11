@@ -1,0 +1,4 @@
+# Copyright 2025 Gentoo Authors
+# Distributed under the terms of the GNU General Public License v2
+
+DIST mandel-9999.tar.gz 0 BLAKE2B abc SHA512 xyz

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<email>your.email@example.com</email>
+		<name>Your Name</name>
+	</maintainer>
+	<longdescription lang="en">
+		Mandel is a GPU-accelerated Mandelbrot set renderer that uses NVIDIA CUDA
+		for parallel computation and Qt6 for the graphical user interface.
+		It provides real-time zooming and exploration of the Mandelbrot set
+		with high-performance rendering.
+	</longdescription>
+	<upstream>
+		<remote-id type="bitbucket">letonga/mandel</remote-id>
+	</upstream>
+	<use>
+		<flag name="cuda">Enable CUDA support for GPU acceleration</flag>
+	</use>
+</pkgmetadata>
