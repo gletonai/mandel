@@ -16,7 +16,7 @@ int main(int argc, char** argv)
 #endif
 	listDevices();
 	QApplication app(argc, argv);
-	app.setWindowIcon(QIcon(":/Mandel.png"));
+	app.setWindowIcon(QIcon::fromTheme("mandel"));
 	window window;
 	window.show();
 	return app.exec();

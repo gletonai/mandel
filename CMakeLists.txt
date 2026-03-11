@@ -23,7 +23,6 @@ set(SOURCES
     main.cpp
     window.cpp
     glwidget.cpp
-    resources.qrc
 )
 
 # Header files
