@@ -74,7 +74,14 @@ window::window() {
 		m->addAction(logisticMapAction);
 		m->addAction(resetAction);
 		m->addAction(fullScreenAction);
-	}	
+	}
+
+	// The fractal is rendered inside an embedded QWindow (QVulkanWindow), so
+	// the usual window-scoped shortcuts would never see the key events.
+	for (QAction* action : findChildren<QAction*>()) {
+		if (!action->shortcut().isEmpty())
+			action->setShortcutContext(Qt::ApplicationShortcut);
+	}
 }
 
 window::~window() {

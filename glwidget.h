@@ -4,80 +4,88 @@
 
 // copyright by letonga 2015
 
+#include "renderer.h"
+
 #include <QtGlobal>
 #include <QtWidgets>
-#include <QOpenGLWidget>
-#include <QOpenGLFunctions>
 #include <complex>
 
-class GLWidget : public QOpenGLWidget, protected QOpenGLFunctions
-{
-	Q_OBJECT
+class GLWidget : public QWidget {
+    Q_OBJECT
 
 public:
-	enum FractalType {MandelbrotSet, JuliaSet, Buddhabrot, AntiBuddhabrot, LogisticMap};
+    enum FractalType {MandelbrotSet, JuliaSet, Buddhabrot, AntiBuddhabrot, LogisticMap};
 
-	GLWidget(
-		QWidget *parent = nullptr,
-		Qt::WindowFlags f = Qt::WindowFlags()
-	);
-    virtual ~GLWidget();
+    GLWidget(
+        QWidget *parent = nullptr,
+        Qt::WindowFlags f = Qt::WindowFlags()
+    );
+    ~GLWidget();
 
     QSize minimumSizeHint() const;
     QSize sizeHint() const;
-	
+
 public slots:
-	void useFloat();
-	void useDouble();
-	void selectMandelbrot();
-	void selectJulia();
-	void selectBuddha();
-	void selectAntiBuddha();
-	void selectLogisticMap();
-	void resetVars();
-	void toggleHud();
-	
+    void useFloat();
+    void useDouble();
+    void selectMandelbrot();
+    void selectJulia();
+    void selectBuddha();
+    void selectAntiBuddha();
+    void selectLogisticMap();
+    void resetVars();
+    void toggleHud();
+
 protected slots:
-	void makeObject();
-	
+    void makeObject();
+    // Called when the renderer re-created the shared image; restarts a render.
+    void restartRender();
+    // Called once a resize has stopped changing.
+    void settleResize();
+
 protected:
-	void paintEvent(QPaintEvent *event);
-	void drawHud(QPainter *painter);
-	void initializeGL();
-	void paintGL();
-    void resizeGL(int width, int height);
+    void resizeEvent(QResizeEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
 
-	void mousePressEvent(QMouseEvent *event);
-    void mouseMoveEvent(QMouseEvent *event);
-    void mouseReleaseEvent(QMouseEvent *event);
-	void wheelEvent(QWheelEvent *event);
-	
-	static float calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter);
-	
-	QFont	m_font;
-	int 	m_rowHeight;
-	int 	m_titleColumnWidth;
-	int 	m_columnWidth;
-	bool	m_showHud;
-	
-	GLuint	m_textureWidth;
-	GLuint	m_textureHeight;
-	GLint	m_texture;
-    QPoint	m_lastPos;
-	bool	m_isMoving, m_isMovingSecondary, m_isChangingMaxIter;
+    static float calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter, bool* ok);
 
-	FractalType				m_set;
-	unsigned				m_iter;
-	unsigned				m_iterPerFrame;
-	unsigned				m_maxIter;
-	std::complex<double>	m_z0;
-	std::complex<double>	m_c0;
-	double					m_zoom;
-	double					m_maxZoom;
-	bool					m_preceise;
-	float					m_frameTime;
-	
-	QTimer	m_timer;
+    void updateHudOverlay();
+    // Discard any in-flight result and restart rendering from iteration 0.
+    void restartFractal();
+
+    Renderer* m_renderer;
+
+    QPoint m_lastPos;
+    bool m_isMoving, m_isMovingSecondary, m_isChangingMaxIter;
+
+    FractalType m_set;
+    unsigned m_iter;
+    unsigned m_iterPerFrame;
+    unsigned m_maxIter;
+    std::complex<double> m_z0;
+    std::complex<double> m_c0;
+    double m_zoom;
+    double m_maxZoom;
+    bool m_preceise;
+    float m_frameTime;
+    bool m_showHud;
+    bool m_initialized;
+    bool m_renderPending;
+    bool m_resizing;
+
+    QFont m_font;
+    int m_rowHeight;
+    int m_titleColumnWidth;
+    int m_columnWidth;
+    QString m_hudStatus;
+    QTimer m_hudTimer;
+
+    QTimer m_timer;
+    QTimer m_settleTimer;
 };
 
 #endif

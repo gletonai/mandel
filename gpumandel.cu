@@ -3,9 +3,6 @@
 #ifdef WIN32
     #define NOMINMAX
     #include <Windows.h>
-    #ifndef GL_RGBA32F
-        #define GL_RGBA32F 0x8814
-    #endif
 #endif
 
 #include "gpumandel.h"
@@ -13,15 +10,50 @@
 #include <iostream>
 #include <vector>
 #include <cuda_runtime.h>
-#include <cuda_gl_interop.h>
+#include <cuda.h>
 #include <thrust/complex.h>
 #include <curand_kernel.h>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <vulkan/vulkan.h>
+
+static void ensureParentDir(const char* filePath) {
+    if (!filePath) return;
+    std::string path(filePath);
+    const size_t slash = path.find_last_of('/');
+    if (slash == std::string::npos || slash == 0) return;
+    const std::string dir = path.substr(0, slash);
+    std::string current;
+    for (size_t i = 0; i <= dir.size(); ++i) {
+        if (i == dir.size() || dir[i] == '/') {
+            current = dir.substr(0, i);
+            if (!current.empty()) ::mkdir(current.c_str(), 0777);
+        }
+    }
+}
+
+void mandelLog(const char* fmt, ...) {
+    const char* path = std::getenv("MANDEL_DEBUG_LOG");
+    if (!path || !*path) return;
+    ensureParentDir(path);
+    FILE* f = std::fopen(path, "a");
+    if (!f) return;
+    va_list ap;
+    va_start(ap, fmt);
+    std::vfprintf(f, fmt, ap);
+    va_end(ap);
+    std::fputc('\n', f);
+    std::fclose(f);
+}
 
 // Global context structure to replace scattered global variables
 struct GpuMandelContext {
     cudaEvent_t begin = nullptr;
     cudaEvent_t end = nullptr;
-    cudaGraphicsResource_t tex = nullptr;
     cudaSurfaceObject_t surfObj = 0;
     cudaPitchedPtr fractal = make_cudaPitchedPtr(nullptr, 0, 0, 0);
     unsigned int* maxHit = nullptr;
@@ -30,6 +62,21 @@ struct GpuMandelContext {
     dim3 dimBlock{24, 16};
     dim3 dimGrid{0, 0};
     dim3 dimTex{0, 0};
+
+    // Vulkan interop
+    VkImage vkImage = VK_NULL_HANDLE;
+    VkDeviceMemory vkMem = VK_NULL_HANDLE;
+    VkImageView vkImageView = VK_NULL_HANDLE;
+    VkSampler vkSampler = VK_NULL_HANDLE;
+    VkDevice vkDevice = VK_NULL_HANDLE;
+    VkQueue vkQueue = VK_NULL_HANDLE;
+    uint32_t vkQueueFamily = 0;
+    cudaExternalMemory_t extMem = 0;
+    cudaMipmappedArray_t mipmappedArray = 0;
+
+    // Async render completion signalling.
+    cudaEvent_t frameDone = nullptr;
+    bool havePrevTiming = false;
 };
 
 static GpuMandelContext g_ctx;
@@ -69,6 +116,7 @@ template<class T>
 __global__ void paintKernel(cudaPitchedPtr mandel, const unsigned N) {
     const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
     const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= mandel.xsize || y >= mandel.ysize) return;
     MandelPoint<T> *p = getPoint<T>(mandel, x, y);
     float i = p->iterations / float(N);
     float4 c = make_float4(.3f * i, i, .7f * i, 1.0f);
@@ -79,6 +127,7 @@ template<class T>
 __global__ void mandelbrotKernel(cudaPitchedPtr mandel, const thrust::complex<T> z0, const thrust::complex<T> c0, const T d, unsigned i, const unsigned N) {
     const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
     const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= mandel.xsize || y >= mandel.ysize) return;
     MandelPoint<T> *p = getPoint<T>(mandel, x, y);
     const thrust::complex<T> c(c0.real() + x * d, c0.imag() + y * d);
     thrust::complex<T> z(i == 0 ? z0 : p->z);
@@ -100,6 +149,7 @@ template<class T>
 __global__ void juliaKernel(cudaPitchedPtr julia, const thrust::complex<T> z0, const thrust::complex<T> c, const T d, unsigned i, const unsigned N) {
     const unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
     const unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= julia.xsize || y >= julia.ysize) return;
     MandelPoint<T> *p = getPoint<T>(julia, x, y);
     thrust::complex<T> z = (i == 0 ? thrust::complex<T>(z0.real() + x * d, z0.imag() + y * d) : p->z);
 
@@ -227,6 +277,7 @@ template<class T>
 __global__ void logisticMapCalcKernel(cudaPitchedPtr mandel, thrust::complex<T> z0, const thrust::complex<T> c0, const T d, unsigned i, const unsigned N) {
     unsigned int x = blockIdx.x * blockDim.x + threadIdx.x;
     unsigned int y = blockIdx.y * blockDim.y + threadIdx.y;
+    if (x >= mandel.xsize || y >= mandel.ysize) return;
     const thrust::complex<T> c(c0.real() + x * d, T(0.0));
     MandelPoint<T> *p = getPoint<T>(mandel, x, y);
     thrust::complex<T> z(i == 0 ? z0 : p->z);
@@ -340,53 +391,58 @@ template<class KernelFunc, class... Args>
 bool runWithInterop(unsigned w, unsigned h, float *utime, KernelFunc kernel, Args&&... args) {
     if (!w || !h) return false;
 
+    // Never write outside the registered image: the caller may pass the
+    // widget size, which can differ from the (block-rounded) image size.
+    if (g_ctx.dimTex.x && w > g_ctx.dimTex.x) w = g_ctx.dimTex.x;
+    if (g_ctx.dimTex.y && h > g_ctx.dimTex.y) h = g_ctx.dimTex.y;
+
+    static unsigned loggedW = 0, loggedH = 0;
+    if (w != loggedW || h != loggedH) {
+        mandelLog("render: %ux%u image=%ux%u", w, h, g_ctx.dimTex.x, g_ctx.dimTex.y);
+        loggedW = w;
+        loggedH = h;
+    }
+
+    // The surface object wraps the CUDA array that backs the VkImage created
+    // in registerVulkanImage(); there is no separate graphics API context to
+    // map/unmap.
+    if (!g_ctx.surfObj) {
+        std::cerr << "CUDA ERROR: surface object not registered" << std::endl;
+        return false;
+    }
+
+    // If the previous frame is still being rendered on the GPU, do not queue
+    // another one (and do not block the caller).
+    if (g_ctx.frameDone) {
+        cudaError_t st = cudaEventQuery(g_ctx.frameDone);
+        if (st == cudaErrorNotReady) {
+            cudaGetLastError(); // not an error condition
+            return false;
+        }
+        if (g_ctx.havePrevTiming && utime && g_ctx.begin && g_ctx.end) {
+            float ms = 0.0f;
+            if (cudaEventElapsedTime(&ms, g_ctx.begin, g_ctx.end) == cudaSuccess)
+                *utime = ms;
+        }
+        g_ctx.havePrevTiming = false;
+    }
+
     if (utime && g_ctx.begin) {
         cudaEventRecord(g_ctx.begin);
     }
 
-    cudaError_t e = cudaGraphicsMapResources(1, &g_ctx.tex, 0);
-    if (e != cudaSuccess) {
-        std::cerr << "CUDA ERROR (MapResources): " << cudaGetErrorString(e) << std::endl;
-        return false;
-    }
-
-    cudaArray_t arr = nullptr;
-    e = cudaGraphicsSubResourceGetMappedArray(&arr, g_ctx.tex, 0, 0);
-    if (e != cudaSuccess) {
-        std::cerr << "CUDA ERROR (GetMappedArray): " << cudaGetErrorString(e) << std::endl;
-        cudaGraphicsUnmapResources(1, &g_ctx.tex, 0);
-        return false;
-    }
-
-    // Create surface object from CUDA array
-    if (g_ctx.surfObj) {
-        cudaDestroySurfaceObject(g_ctx.surfObj);
-        g_ctx.surfObj = 0;
-    }
-    cudaResourceDesc resDesc = {};
-    resDesc.resType = cudaResourceTypeArray;
-    resDesc.res.array.array = arr;
-    e = cudaCreateSurfaceObject(&g_ctx.surfObj, &resDesc);
-    if (e != cudaSuccess) {
-        std::cerr << "CUDA ERROR (CreateSurfaceObject): " << cudaGetErrorString(e) << std::endl;
-        cudaGraphicsUnmapResources(1, &g_ctx.tex, 0);
-        return false;
-    }
     // Set global surface object for kernels using cudaMemcpyToSymbol
     cudaMemcpyToSymbol(g_surfObj, &g_ctx.surfObj, sizeof(cudaSurfaceObject_t));
 
     // Execute the specific kernel logic
     kernel(w, h, std::forward<Args>(args)...);
 
-    e = cudaGraphicsUnmapResources(1, &g_ctx.tex, 0);
-    if (e != cudaSuccess) {
-        std::cerr << "CUDA ERROR (UnmapResources): " << cudaGetErrorString(e) << std::endl;
-    }
-
     if (utime && g_ctx.begin && g_ctx.end) {
         cudaEventRecord(g_ctx.end);
-        cudaEventSynchronize(g_ctx.end);
-        cudaEventElapsedTime(utime, g_ctx.begin, g_ctx.end);
+        g_ctx.havePrevTiming = true;
+    }
+    if (g_ctx.frameDone) {
+        cudaEventRecord(g_ctx.frameDone);
     }
 
     return true;
@@ -634,50 +690,262 @@ void listDevices() {
     }
 }
 
-unsigned registerTexture(unsigned& w, unsigned& h) {
-    GLuint t = 0;
-    w = ((w + g_ctx.dimBlock.x - 1) / g_ctx.dimBlock.x) * g_ctx.dimBlock.x;
-    h = ((h + g_ctx.dimBlock.y - 1) / g_ctx.dimBlock.y) * g_ctx.dimBlock.y;
+bool registerVulkanImage(void* device, void* physicalDevice, void* queue, uint32_t queueFamily, unsigned& w, unsigned& h) {
+    VkDevice vkDevice = static_cast<VkDevice>(device);
+    VkPhysicalDevice vkPhysDev = static_cast<VkPhysicalDevice>(physicalDevice);
+    VkQueue vkQueue = static_cast<VkQueue>(queue);
+
+    g_ctx.vkDevice = vkDevice;
+    g_ctx.vkQueue = vkQueue;
+    g_ctx.vkQueueFamily = queueFamily;
+
     g_ctx.dimTex.x = w;
     g_ctx.dimTex.y = h;
+    mandelLog("interop: register start device=%p physDev=%p queue=%p qf=%u size=%ux%u",
+              device, physicalDevice, queue, queueFamily, w, h);
 
-    glEnable(GL_TEXTURE_2D);
-    glGenTextures(1, &t);
-    glBindTexture(GL_TEXTURE_2D, t);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, w, h, 0, GL_RGBA, GL_FLOAT, nullptr);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    // Create VkImage with external memory support
+    VkImageCreateInfo imgInfo = {};
+    imgInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    imgInfo.imageType = VK_IMAGE_TYPE_2D;
+    imgInfo.format = VK_FORMAT_R32G32B32A32_SFLOAT;
+    imgInfo.extent = {w, h, 1};
+    imgInfo.mipLevels = 1;
+    imgInfo.arrayLayers = 1;
+    imgInfo.samples = VK_SAMPLE_COUNT_1_BIT;
+    imgInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+    imgInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
+    imgInfo.flags = 0;
+    imgInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 
-    cudaError_t e = cudaGraphicsGLRegisterImage(&g_ctx.tex, t, GL_TEXTURE_2D, cudaGraphicsRegisterFlagsSurfaceLoadStore);
-    if (e == cudaSuccess) e = cudaEventCreate(&g_ctx.begin);
-    if (e == cudaSuccess) e = cudaEventCreate(&g_ctx.end);
-    if (e == cudaSuccess) e = cudaMalloc(&g_ctx.maxHit, sizeof(unsigned));
-    if (e == cudaSuccess) {
-        g_ctx.fractal.xsize = w;
-        g_ctx.fractal.ysize = h;
-        e = cudaMallocPitch(&g_ctx.fractal.ptr, &g_ctx.fractal.pitch, g_ctx.fractal.xsize * sizeof(MandelPoint<double>), g_ctx.fractal.ysize);
+    VkExternalMemoryImageCreateInfo extImgInfo = {};
+    extImgInfo.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO;
+    extImgInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+    imgInfo.pNext = &extImgInfo;
+
+    VkResult res = vkCreateImage(vkDevice, &imgInfo, nullptr, &g_ctx.vkImage);
+    if (res != VK_SUCCESS) {
+        std::cerr << "Vulkan ERROR (vkCreateImage): " << res << std::endl;
+        mandelLog("interop: vkCreateImage FAILED res=%d", (int)res);
+        return false;
+    }
+    mandelLog("interop: vkCreateImage OK image=%p", (void*)g_ctx.vkImage);
+
+    // Get memory requirements
+    VkMemoryRequirements memReq;
+    vkGetImageMemoryRequirements(vkDevice, g_ctx.vkImage, &memReq);
+
+    // Find memory type with DEVICE_LOCAL and exportable
+    VkPhysicalDeviceMemoryProperties memProps;
+    vkGetPhysicalDeviceMemoryProperties(vkPhysDev, &memProps);
+
+    uint32_t memTypeIdx = UINT32_MAX;
+    for (uint32_t i = 0; i < memProps.memoryTypeCount; ++i) {
+        if ((memReq.memoryTypeBits & (1 << i)) &&
+            (memProps.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) {
+            memTypeIdx = i;
+            break;
+        }
+    }
+    if (memTypeIdx == UINT32_MAX) {
+        std::cerr << "Vulkan ERROR: No suitable memory type found" << std::endl;
+        return false;
     }
 
-    if (e != cudaSuccess) {
-        std::cerr << "CUDA ERROR (registerTexture): " << cudaGetErrorString(e) << std::endl;
-        unregisterTexture(t);
-        return 0;
+    // Allocate memory with export handle. A dedicated allocation is the
+    // safest route for exported image memory.
+    VkMemoryDedicatedAllocateInfo dedicatedInfo = {};
+    dedicatedInfo.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
+    dedicatedInfo.image = g_ctx.vkImage;
+
+    VkExportMemoryAllocateInfo exportInfo = {};
+    exportInfo.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
+    exportInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
+
+    dedicatedInfo.pNext = &exportInfo;
+
+    VkMemoryAllocateInfo allocInfo = {};
+    allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocInfo.allocationSize = memReq.size;
+    allocInfo.memoryTypeIndex = memTypeIdx;
+    allocInfo.pNext = &dedicatedInfo;
+
+    mandelLog("interop: memReq.size=%llu memTypeIdx=%u", (unsigned long long)memReq.size, memTypeIdx);
+    res = vkAllocateMemory(vkDevice, &allocInfo, nullptr, &g_ctx.vkMem);
+    if (res != VK_SUCCESS) {
+        std::cerr << "Vulkan ERROR (vkAllocateMemory): " << res << std::endl;
+        mandelLog("interop: vkAllocateMemory FAILED res=%d", (int)res);
+        return false;
+    }
+    mandelLog("interop: vkAllocateMemory OK");
+
+    res = vkBindImageMemory(vkDevice, g_ctx.vkImage, g_ctx.vkMem, 0);
+    if (res != VK_SUCCESS) {
+        std::cerr << "Vulkan ERROR (vkBindImageMemory): " << res << std::endl;
+        return false;
     }
 
-    return static_cast<unsigned>(t);
-}
+    // Export FD
+    VkMemoryGetFdInfoKHR fdInfo = {};
+    fdInfo.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR;
+    fdInfo.memory = g_ctx.vkMem;
+    fdInfo.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
 
-void unregisterTexture(unsigned t) {
+    PFN_vkGetMemoryFdKHR vkGetMemoryFdKHR = (PFN_vkGetMemoryFdKHR)vkGetDeviceProcAddr(vkDevice, "vkGetMemoryFdKHR");
+    if (!vkGetMemoryFdKHR) {
+        std::cerr << "Vulkan ERROR: vkGetMemoryFdKHR not available" << std::endl;
+        return false;
+    }
+
+    int fd = -1;
+    res = vkGetMemoryFdKHR(vkDevice, &fdInfo, &fd);
+    if (res != VK_SUCCESS || fd < 0) {
+        std::cerr << "Vulkan ERROR (vkGetMemoryFdKHR): " << res << " fd=" << fd << std::endl;
+        mandelLog("interop: vkGetMemoryFdKHR FAILED res=%d fd=%d", (int)res, fd);
+        return false;
+    }
+    mandelLog("interop: vkGetMemoryFdKHR OK fd=%d", fd);
+
+    // Import into CUDA
+    cudaExternalMemoryHandleDesc extMemDesc = {};
+    extMemDesc.type = cudaExternalMemoryHandleTypeOpaqueFd;
+    extMemDesc.handle.fd = fd;
+    extMemDesc.size = memReq.size;
+
+    cudaError_t err = cudaImportExternalMemory(&g_ctx.extMem, &extMemDesc);
+    if (err != cudaSuccess) {
+        std::cerr << "CUDA ERROR (cudaImportExternalMemory): " << cudaGetErrorString(err) << std::endl;
+        mandelLog("interop: cudaImportExternalMemory FAILED: %s", cudaGetErrorString(err));
+        close(fd);
+        return false;
+    }
+    mandelLog("interop: imported external memory size=%llu fd=%d", (unsigned long long)extMemDesc.size, fd);
+    close(fd);
+
+    // Get mapped mipmapped array - use the correct API for CUDA 12+
+    cudaExternalMemoryMipmappedArrayDesc mipDesc = {};
+    mipDesc.offset = 0;
+    mipDesc.formatDesc = cudaCreateChannelDesc<float4>();
+    mipDesc.extent = make_cudaExtent(w, h, 0);
+    mipDesc.flags = cudaArraySurfaceLoadStore;
+    mipDesc.numLevels = 1;
+
+    mandelLog("interop: mapping mipmapped array extent=%ux%u levels=%u size=%llu",
+              w, h, mipDesc.numLevels, (unsigned long long)extMemDesc.size);
+    err = cudaExternalMemoryGetMappedMipmappedArray(&g_ctx.mipmappedArray, g_ctx.extMem, &mipDesc);
+    if (err != cudaSuccess) {
+        std::cerr << "CUDA ERROR (cudaExternalMemoryGetMappedMipmappedArray): " << cudaGetErrorString(err) << std::endl;
+        mandelLog("interop: mapped mipmapped array FAILED: %s", cudaGetErrorString(err));
+        return false;
+    }
+    mandelLog("interop: mapped mipmapped array OK");
+
+    // Get level 0 array using driver API
+    CUarray levelArray = nullptr;
+    CUresult cuRes = cuMipmappedArrayGetLevel(&levelArray, (CUmipmappedArray)g_ctx.mipmappedArray, 0);
+    if (cuRes != CUDA_SUCCESS) {
+        const char* errStr;
+        cuGetErrorString(cuRes, &errStr);
+        std::cerr << "CUDA DRIVER ERROR (cuMipmappedArrayGetLevel): " << errStr << std::endl;
+        return false;
+    }
+
+    // Create surface object
     if (g_ctx.surfObj) {
         cudaDestroySurfaceObject(g_ctx.surfObj);
         g_ctx.surfObj = 0;
     }
-    if (g_ctx.tex) {
-        cudaGraphicsUnregisterResource(g_ctx.tex);
-        g_ctx.tex = nullptr;
+    cudaResourceDesc resDesc = {};
+    resDesc.resType = cudaResourceTypeArray;
+    resDesc.res.array.array = (cudaArray_t)levelArray;
+    err = cudaCreateSurfaceObject(&g_ctx.surfObj, &resDesc);
+    if (err != cudaSuccess) {
+        std::cerr << "CUDA ERROR (cudaCreateSurfaceObject): " << cudaGetErrorString(err) << std::endl;
+        return false;
+    }
+    cudaMemcpyToSymbol(g_surfObj, &g_ctx.surfObj, sizeof(cudaSurfaceObject_t));
+
+    // Create events
+    err = cudaEventCreate(&g_ctx.begin);
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate begin): " << cudaGetErrorString(err) << std::endl; return false; }
+    err = cudaEventCreate(&g_ctx.end);
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate end): " << cudaGetErrorString(err) << std::endl; return false; }
+    err = cudaEventCreateWithFlags(&g_ctx.frameDone, cudaEventDisableTiming);
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate frameDone): " << cudaGetErrorString(err) << std::endl; return false; }
+    g_ctx.havePrevTiming = false;
+
+    // Allocate maxHit buffer
+    err = cudaMalloc(&g_ctx.maxHit, sizeof(unsigned));
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMalloc maxHit): " << cudaGetErrorString(err) << std::endl; return false; }
+
+    // Allocate fractal buffer
+    g_ctx.fractal.xsize = w;
+    g_ctx.fractal.ysize = h;
+    err = cudaMallocPitch(&g_ctx.fractal.ptr, &g_ctx.fractal.pitch, g_ctx.fractal.xsize * sizeof(MandelPoint<double>), g_ctx.fractal.ysize);
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMallocPitch fractal): " << cudaGetErrorString(err) << std::endl; return false; }
+    // Fresh image => fresh accumulation state.
+    err = cudaMemset(g_ctx.fractal.ptr, 0, g_ctx.fractal.pitch * g_ctx.fractal.ysize);
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMemset fractal): " << cudaGetErrorString(err) << std::endl; return false; }
+
+    // Create VkImageView
+    VkImageViewCreateInfo viewInfo = {};
+    viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    viewInfo.image = g_ctx.vkImage;
+    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.format = VK_FORMAT_R32G32B32A32_SFLOAT;
+    viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    viewInfo.subresourceRange.baseMipLevel = 0;
+    viewInfo.subresourceRange.levelCount = 1;
+    viewInfo.subresourceRange.baseArrayLayer = 0;
+    viewInfo.subresourceRange.layerCount = 1;
+
+    res = vkCreateImageView(vkDevice, &viewInfo, nullptr, &g_ctx.vkImageView);
+    if (res != VK_SUCCESS) {
+        std::cerr << "Vulkan ERROR (vkCreateImageView): " << res << std::endl;
+        mandelLog("interop: vkCreateImageView FAILED res=%d", (int)res);
+        return false;
+    }
+    mandelLog("interop: vkCreateImageView OK view=%p", (void*)g_ctx.vkImageView);
+
+    // Create VkSampler
+    VkSamplerCreateInfo samplerInfo = {};
+    samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    samplerInfo.magFilter = VK_FILTER_LINEAR;
+    samplerInfo.minFilter = VK_FILTER_LINEAR;
+    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    samplerInfo.minLod = 0.0f;
+    samplerInfo.maxLod = 1.0f;
+    samplerInfo.mipLodBias = 0.0f;
+
+    res = vkCreateSampler(vkDevice, &samplerInfo, nullptr, &g_ctx.vkSampler);
+    if (res != VK_SUCCESS) {
+        std::cerr << "Vulkan ERROR (vkCreateSampler): " << res << std::endl;
+        mandelLog("interop: vkCreateSampler FAILED res=%d", (int)res);
+        return false;
+    }
+    mandelLog("interop: vkCreateSampler OK sampler=%p", (void*)g_ctx.vkSampler);
+
+    return true;
+}
+
+void unregisterVulkanImage() {
+    VkDevice vkDevice = g_ctx.vkDevice;
+    mandelLog("interop: unregister device=%p image=%p mem=%p", (void*)vkDevice, (void*)g_ctx.vkImage, (void*)g_ctx.vkMem);
+
+    if (g_ctx.surfObj) {
+        cudaDestroySurfaceObject(g_ctx.surfObj);
+        g_ctx.surfObj = 0;
+    }
+    if (g_ctx.mipmappedArray) {
+        cudaFreeMipmappedArray(g_ctx.mipmappedArray);
+        g_ctx.mipmappedArray = 0;
+    }
+    if (g_ctx.extMem) {
+        cudaDestroyExternalMemory(g_ctx.extMem);
+        g_ctx.extMem = 0;
     }
     if (g_ctx.begin) {
         cudaEventDestroy(g_ctx.begin);
@@ -687,6 +955,11 @@ void unregisterTexture(unsigned t) {
         cudaEventDestroy(g_ctx.end);
         g_ctx.end = nullptr;
     }
+    if (g_ctx.frameDone) {
+        cudaEventDestroy(g_ctx.frameDone);
+        g_ctx.frameDone = nullptr;
+    }
+    g_ctx.havePrevTiming = false;
     if (g_ctx.maxHit) {
         cudaFree(g_ctx.maxHit);
         g_ctx.maxHit = nullptr;
@@ -695,8 +968,98 @@ void unregisterTexture(unsigned t) {
         cudaFree(g_ctx.fractal.ptr);
         g_ctx.fractal = make_cudaPitchedPtr(nullptr, 0, 0, 0);
     }
-    if (t) {
-        GLuint _t = t;
-        glDeleteTextures(1, &_t);
+    if (g_ctx.vkSampler) {
+        vkDestroySampler(vkDevice, g_ctx.vkSampler, nullptr);
+        g_ctx.vkSampler = VK_NULL_HANDLE;
     }
+    if (g_ctx.vkImageView) {
+        vkDestroyImageView(vkDevice, g_ctx.vkImageView, nullptr);
+        g_ctx.vkImageView = VK_NULL_HANDLE;
+    }
+    if (g_ctx.vkImage) {
+        vkDestroyImage(vkDevice, g_ctx.vkImage, nullptr);
+        g_ctx.vkImage = VK_NULL_HANDLE;
+    }
+    if (g_ctx.vkMem) {
+        vkFreeMemory(vkDevice, g_ctx.vkMem, nullptr);
+        g_ctx.vkMem = VK_NULL_HANDLE;
+    }
+}
+
+void* getVulkanImage() {
+    return static_cast<void*>(g_ctx.vkImage);
+}
+
+bool getVulkanImageSize(unsigned& w, unsigned& h) {
+    if (!g_ctx.vkImage || !g_ctx.dimTex.x || !g_ctx.dimTex.y) return false;
+    w = g_ctx.dimTex.x;
+    h = g_ctx.dimTex.y;
+    return true;
+}
+
+bool vulkanRenderBusy() {
+    if (!g_ctx.frameDone) return false;
+    cudaError_t st = cudaEventQuery(g_ctx.frameDone);
+    if (st == cudaErrorNotReady) {
+        cudaGetLastError();
+        return true;
+    }
+    return false;
+}
+
+void* getVulkanImageView() {
+    return static_cast<void*>(g_ctx.vkImageView);
+}
+
+void* getVulkanSampler() {
+    return static_cast<void*>(g_ctx.vkSampler);
+}
+
+bool dumpVulkanImageToPpm(const char* path) {
+    if (!path || !*path || !g_ctx.mipmappedArray || !g_ctx.dimTex.x || !g_ctx.dimTex.y) return false;
+    ensureParentDir(path);
+
+    CUarray level = nullptr;
+    CUresult cuRes = cuMipmappedArrayGetLevel(&level, (CUmipmappedArray)g_ctx.mipmappedArray, 0);
+    if (cuRes != CUDA_SUCCESS) {
+        mandelLog("dump: cuMipmappedArrayGetLevel failed %d", (int)cuRes);
+        return false;
+    }
+
+    const unsigned w = g_ctx.dimTex.x;
+    const unsigned h = g_ctx.dimTex.y;
+    std::vector<float4> pixels(static_cast<size_t>(w) * h);
+    cudaError_t err = cudaMemcpy2DFromArray(
+        pixels.data(), w * sizeof(float4), reinterpret_cast<cudaArray_t>(level),
+        0, 0, w * sizeof(float4), h, cudaMemcpyDeviceToHost);
+    if (err != cudaSuccess) {
+        mandelLog("dump: cudaMemcpy2DFromArray failed: %s", cudaGetErrorString(err));
+        return false;
+    }
+
+    FILE* f = std::fopen(path, "wb");
+    if (!f) {
+        mandelLog("dump: cannot open %s", path);
+        return false;
+    }
+    std::fprintf(f, "P6\n%u %u\n255\n", w, h);
+    std::vector<unsigned char> row(static_cast<size_t>(w) * 3);
+    auto to8 = [](float v) {
+        if (v != v) return 0;
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        return static_cast<int>(v * 255.0f + 0.5f);
+    };
+    for (unsigned y = 0; y < h; ++y) {
+        for (unsigned x = 0; x < w; ++x) {
+            const float4 c = pixels[static_cast<size_t>(y) * w + x];
+            row[x * 3 + 0] = static_cast<unsigned char>(to8(c.x));
+            row[x * 3 + 1] = static_cast<unsigned char>(to8(c.y));
+            row[x * 3 + 2] = static_cast<unsigned char>(to8(c.z));
+        }
+        std::fwrite(row.data(), 1, row.size(), f);
+    }
+    std::fclose(f);
+    mandelLog("dump: wrote %s (%ux%u)", path, w, h);
+    return true;
 }
