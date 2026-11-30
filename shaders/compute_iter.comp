@@ -1,0 +1,163 @@
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : enable
+
+// SET_ID: 0 Mandelbrot, 1 Julia, 2 Buddhabrot, 3 Anti-Buddhabrot,
+//         4 LogisticMap (second pass over the Mandelbrot iterations).
+
+#if SET_ID == 2 || SET_ID == 3
+layout(local_size_x = 64) in;
+#else
+layout(local_size_x = 8, local_size_y = 8) in;
+#endif
+
+#include "compute_common.glsl"
+
+layout(std430, binding = 0) buffer Points { Point points[]; };
+layout(binding = 1, rgba32f) uniform image2D outImg;
+layout(std430, binding = 2) buffer MaxHit { uint maxHit; };
+
+layout(push_constant) uniform Params {
+    REAL z0x, z0y;
+    REAL c0x, c0y;
+    REAL d;
+    REAL minX, maxX, minY, maxY;
+    uint n, N, w, h, seed, samples;
+} pc;
+
+// Per-pixel escape-time iteration, shared by Mandelbrot and Julia.
+void iterateEscape(uint x, uint y) {
+    if (x >= pc.w || y >= pc.h) return;
+    uint idx = y * pc.w + x;
+    Point p = points[idx];
+
+    REAL cx, cy, zx, zy;
+#if SET_ID == 0
+    // Mandelbrot: c varies per pixel, z starts from z0.
+    cx = pc.c0x + REAL(x) * pc.d;
+    cy = pc.c0y + REAL(y) * pc.d;
+    zx = (pc.n == 0u) ? pc.z0x : p.zx;
+    zy = (pc.n == 0u) ? pc.z0y : p.zy;
+#else
+    // Julia: c is constant, z varies per pixel.
+    cx = pc.c0x;
+    cy = pc.c0y;
+    zx = (pc.n == 0u) ? (pc.z0x + REAL(x) * pc.d) : p.zx;
+    zy = (pc.n == 0u) ? (pc.z0y + REAL(y) * pc.d) : p.zy;
+#endif
+
+    uint i = pc.n;
+    if (pc.n == 0u || pc.n == p.iterations) {
+        for (;;) {
+            if (i >= pc.N || escaped(zx, zy)) {
+                p.iterations = i;
+                p.zx = zx;
+                p.zy = zy;
+                break;
+            }
+            REAL t = zx * zx - zy * zy + cx;
+            zy = REAL(2.0) * zx * zy + cy;
+            zx = t;
+            ++i;
+        }
+    }
+    points[idx].iterations = p.iterations;
+    points[idx].zx = p.zx;
+    points[idx].zy = p.zy;
+}
+
+// Random-orbit sampling for Buddhabrot / Anti-Buddhabrot.
+void randomOrbit(uint tid) {
+    uint total = pc.w * pc.h;
+    if (tid >= total) return;
+
+    // One invocation per pixel; every invocation traces `samples` orbits.
+    uint rng = pcgHash(pc.seed ^ (tid * 2654435761u));
+
+    for (uint s = 0u; s < pc.samples; ++s) {
+        REAL cr = pc.minX + (pc.maxX - pc.minX) * REAL(nextUniform(rng));
+        REAL ci = pc.minY + (pc.maxY - pc.minY) * REAL(nextUniform(rng));
+
+        REAL zx = REAL(0.0);
+        REAL zy = REAL(0.0);
+        uint it = 0u;
+        for (; it < pc.N; ++it) {
+            if (escaped(zx, zy)) break;
+            REAL t = zx * zx - zy * zy + cr;
+            zy = REAL(2.0) * zx * zy + ci;
+            zx = t;
+        }
+
+#if SET_ID == 2
+        // Buddhabrot accumulates escaping orbits only.
+        bool accumulate = (it < pc.N) && (it > 0u);
+        uint limit = it;
+#else
+        // Anti-Buddhabrot accumulates orbits that stay bounded for N steps.
+        bool accumulate = (it >= pc.N);
+        uint limit = pc.N;
+#endif
+        if (!accumulate) continue;
+
+        zx = REAL(0.0);
+        zy = REAL(0.0);
+        for (uint i = 0u; i < limit; ++i) {
+            int px = int((zx - pc.c0x) / pc.d);
+            int py = int((zy - pc.c0y) / pc.d);
+            if (px >= 0 && px < int(pc.w) && py >= 0 && py < int(pc.h))
+                atomicAdd(points[uint(py) * pc.w + uint(px)].hits, 1u);
+            REAL t = zx * zx - zy * zy + cr;
+            zy = REAL(2.0) * zx * zy + ci;
+            zx = t;
+        }
+    }
+}
+
+// Logistic map: scatter hits using the Mandelbrot iteration counts.
+void logistic(uint x, uint y) {
+    if (x >= pc.w || y >= pc.h) return;
+    uint idx = y * pc.w + x;
+    Point p = points[idx];
+
+    REAL c = pc.c0x + REAL(x) * pc.d;
+    REAL zx = (pc.n == 0u) ? pc.z0x : p.zx;
+    REAL zy = (pc.n == 0u) ? pc.z0y : p.zy;
+
+    if (pc.n == 0u) {
+        points[idx].pathIterations = 0u;
+        p.pathIterations = 0u;
+    }
+
+    uint i = pc.n;
+    if (p.iterations < pc.N && i == p.pathIterations) {
+        for (;;) {
+            if (i >= pc.N) {
+                points[idx].pathIterations = i;
+                points[idx].zx = zx;
+                points[idx].zy = zy;
+                break;
+            }
+            uint hx = uint((c - pc.c0x) / pc.d);
+            uint hy = uint((zx - pc.c0y) / pc.d);
+            if (hx < pc.w && hy < pc.h)
+                atomicAdd(points[hy * pc.w + hx].hits, 1u);
+            REAL t = zx * zx - zy * zy + c;
+            zy = REAL(2.0) * zx * zy;
+            zx = t;
+            ++i;
+        }
+    }
+}
+
+void main() {
+#if SET_ID == 2 || SET_ID == 3
+    randomOrbit(gl_GlobalInvocationID.x);
+#else
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+#if SET_ID == 4
+    logistic(x, y);
+#else
+    iterateEscape(x, y);
+#endif
+#endif
+}

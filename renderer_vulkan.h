@@ -48,7 +48,6 @@ public:
     void resize(int width, int height) override;
     void update() override;
     void cleanup() override;
-    bool supportsCudaInterop() const override { return true; }
     bool isReady() const override;
     bool refreshSurface() override;
     void setShowHud(bool show) override;
@@ -56,8 +55,12 @@ public:
     void* getVulkanImageView() const override;
     void* getVulkanSampler() const override;
 
-    // Called by GLWidget to trigger CUDA render
-    void triggerCudaRender();
+    ComputeBackend* computeBackend() const override;
+    ComputeApi computeApi() const override;
+    bool selectComputeApi(ComputeApi api) override;
+    bool computeBusy() const override;
+    bool computeSupportsDouble() const override;
+    bool computeSurfaceSize(unsigned& width, unsigned& height) const override;
 
 private:
     QWidget* m_parent;

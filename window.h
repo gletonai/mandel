@@ -13,6 +13,8 @@ class window : public QMainWindow
 	
 public slots:
 	void toggleFullScreen();
+	void onBackendChanged(int api);
+	void onDoubleSupportChanged(bool supported);
 
 public:
 	window();
@@ -26,6 +28,8 @@ private:
 	QAction* m_quitAction = nullptr;
 	QAction* m_floatAction = nullptr;
 	QAction* m_doubleAction = nullptr;
+	QAction* m_cudaAction = nullptr;
+	QAction* m_vulkanAction = nullptr;
 	QAction* m_hudAction = nullptr;
 	QAction* m_mandelbrotAction = nullptr;
 	QAction* m_juliaAction = nullptr;

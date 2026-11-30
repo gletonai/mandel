@@ -1,0 +1,38 @@
+#version 450
+#extension GL_ARB_gpu_shader_fp64 : enable
+
+// PAINT_HITS: 0 = escape-time gradient, 1 = Buddhabrot hit density.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+#include "compute_common.glsl"
+
+layout(std430, binding = 0) buffer Points { Point points[]; };
+layout(binding = 1, rgba32f) uniform image2D outImg;
+layout(std430, binding = 2) buffer MaxHit { uint maxHit; };
+
+layout(push_constant) uniform Params {
+    REAL z0x, z0y;
+    REAL c0x, c0y;
+    REAL d;
+    REAL minX, maxX, minY, maxY;
+    uint n, N, w, h, seed, samples;
+} pc;
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+    if (x >= pc.w || y >= pc.h) return;
+
+    uint idx = y * pc.w + x;
+
+#if PAINT_HITS
+    float maxHitVal = float(maxHit);
+    float intensity = (maxHitVal > 0.0f) ? float(points[idx].hits) / maxHitVal : 0.0f;
+    intensity = sqrt(intensity);
+#else
+    float intensity = float(points[idx].iterations) / float(pc.N);
+#endif
+
+    imageStore(outImg, ivec2(x, y), vec4(0.3f * intensity, intensity, 0.7f * intensity, 1.0f));
+}

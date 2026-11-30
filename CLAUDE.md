@@ -4,14 +4,20 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-This is a desktop GPU fractal explorer written in C++17, Qt6, Vulkan, and CUDA. It renders the Mandelbrot set, Julia set, Buddhabrot, Anti-Buddhabrot, and a logistic map visualization using CUDA kernels, then displays the result through a Vulkan drawing backend. The backend samples an image whose device memory is shared with CUDA through Vulkan external-memory (OPAQUE_FD) interop.
+This is a desktop GPU fractal explorer written in C++17, Qt6, and Vulkan. It renders the Mandelbrot set, Julia set, Buddhabrot, Anti-Buddhabrot, and a logistic map visualization. The fractal kernels can run through either of two interchangeable compute backends:
+
+- **CUDA** — the original path. Creates an exportable `VkImage`, shares it with CUDA through Vulkan external memory (OPAQUE_FD), and writes it from CUDA kernels.
+- **Vulkan compute** — a portable path. Compute shaders write a storage image directly; no CUDA toolkit or external memory is involved.
+
+Whichever backend is active, the Vulkan renderer samples the resulting image as a full-screen textured triangle and composites a HUD on top.
 
 ## Build requirements
 
 - CMake >= 3.20
 - C++17 compiler
 - Qt6 (Core, Widgets, Gui with Vulkan support), the Vulkan loader and headers
-- CUDA Toolkit (nvcc + cudart + cuda_driver; the build picks the architectures this nvcc supports)
+- `glslc` and `xxd` (shaders are compiled and embedded at configure time)
+- CUDA Toolkit (optional; needed only for the CUDA backend)
 - Linux is the primary target; `main.cpp` also contains a `WinMain` stub for Windows
 
 ## Build and run
@@ -19,22 +25,25 @@ This is a desktop GPU fractal explorer written in C++17, Qt6, Vulkan, and CUDA. 
 The repository already has a `build/` directory configured with Ninja.
 
 ```bash
-# Configure and build
+# Configure and build (both backends when CUDA is available)
 cd build
 cmake .. -G Ninja
 ninja
-
-# Run
 ./mandel
 ```
 
-If the build directory is missing or stale, recreate it:
+Select the backends at configure time with `MANDEL_BACKENDS`:
 
 ```bash
-rm -rf build
-cmake -S . -B build -G Ninja
-cmake --build build
-./build/mandel
+# Portable build, no CUDA toolkit required
+cmake -S . -B build-vulkan -G Ninja -DMANDEL_BACKENDS=VULKAN
+cmake --build build-vulkan
+
+# NVIDIA-only build (current behaviour, smallest binary)
+cmake -S . -B build-cuda -G Ninja -DMANDEL_BACKENDS=CUDA
+
+# Both (default; CUDA is dropped with a warning if the toolkit is missing)
+cmake -S . -B build -G Ninja -DMANDEL_BACKENDS="CUDA;VULKAN"
 ```
 
 There are no tests, linters, or CI scripts in the repo.
@@ -42,13 +51,20 @@ There are no tests, linters, or CI scripts in the repo.
 ## High-level architecture
 
 ```
-main.cpp    -> window.cpp  -> glwidget.cpp  -> renderer_vulkan  -> gpumandel.cu
-( Qt app )   ( QMainWindow) ( input/state ) ( backend )   ( CUDA kernels )
+main.cpp -> window.cpp -> glwidget.cpp -> renderer_vulkan (present)
+                |                |
+                |                +-> ComputeBackend (compute_backend.h)
+                |                      +-> CudaComputeBackend   (compute_cuda.cpp)
+                |                      +-> VulkanComputeBackend (compute_vulkan.cpp)
+                |
+                +-> backend_probe.cpp (runtime backend availability)
 ```
+
+`backend_probe.cpp` reports which backends were compiled and which can run on this machine (a CUDA runtime device plus an NVIDIA Vulkan device for CUDA; a compute-capable Vulkan device for Vulkan compute). `preferredComputeApi()` picks the startup backend: `MANDEL_COMPUTE=cuda|vulkan` overrides, otherwise CUDA when usable, otherwise Vulkan.
 
 ### `main.cpp`
 
-Entry point. Calls `listDevices()` to print available CUDA devices, then creates the Qt application and the main window.
+Entry point. Calls `listDevices()` (CUDA builds only) to print CUDA devices, then creates the Qt application and the main window.
 
 ### `window.cpp` / `window.h`
 
@@ -57,63 +73,92 @@ A plain `QMainWindow` that owns the `GLWidget` central widget and adds a menu ba
 Menu actions and their targets:
 - **File → Quit** (`Q`): closes the window.
 - **Kernel → Float** (`F`) / **Double** (`D`): switches kernel precision.
-- **View → Toggle Hud** (`H`), **Mandelbrot set** (`M`), **Julia set** (`J`), **BuddhaBrot** (`B`), **Anti-BuddhaBrot** (`A`), **LogisticMap** (`L`), **Reset** (`R`), **Full Screen**: delegated to `GLWidget` slots or `window::toggleFullScreen()`.
+- **Kernel → CUDA compute / Vulkan compute**: only present when both backends were compiled. An unavailable backend is disabled; the active one is checked. When only one backend was compiled the items are not shown at all. Double is disabled when the active backend cannot run FP64 kernels.
+- **View → Toggle Hud** (`H`), **Mandelbrot set** (`M`), **Julia set** (`J`), **BuddhaBrot** (`B`), **Anti-BuddhaBrot** (`A`), **LogisticMap** (`L`), **Reset** (`R`), **Full Screen**.
 
 ### `glwidget.cpp` / `glwidget.h`
 
-A `QWidget` that holds fractal state and input handling and delegates actual drawing to a `Renderer` backend:
+A `QWidget` that holds fractal state and input handling and delegates drawing and compute to a `Renderer`:
 
-1. Keeps the same fractal state (`m_set`, `m_z0`, `m_c0`, `m_zoom`, `m_maxIter`, etc.) and progressive iteration logic.
+1. Keeps fractal state (`m_set`, `m_z0`, `m_c0`, `m_zoom`, `m_maxIter`, etc.) and progressive iteration logic.
 2. Handles user input:
    - **Left drag**: pan the primary parameter (`m_c0` for most sets; `m_z0` for Julia).
    - **Right drag**: pan the secondary parameter (`m_z0` for most sets; `m_c0` for Julia).
    - **Middle drag + wheel**: change `m_maxIter`.
    - **Wheel**: zoom in/out, clamped to float/double epsilon limits.
    - **Mouse X1/X2 buttons**: decrease/increase `m_maxIter`.
-3. Dispatches CUDA work through `makeObject()`, which calls `GLWidget::calculate()`. Rendering is progressive: each timer tick advances `m_iter` by `m_iterPerFrame` up to `m_maxIter`, so Buddhabrot/Buddha-heavy modes accumulate over multiple frames.
-4. Forwards geometry changes to the renderer child widget in `resizeEvent()`.
+3. `makeObject()` drives progressive rendering: each timer tick advances `m_iter` by `m_iterPerFrame` up to `m_maxIter`, calls `calculate()`, and polls the backend's completion fence. `calculate()` forwards to `Renderer::computeBackend()->run()` for the active set and precision.
+4. Switching backends (`useCudaBackend()` / `useVulkanBackend()`) calls `Renderer::selectComputeApi()`, which recreates the shared image and restarts the render.
+5. Emits `backendChanged(int)` / `doubleSupportChanged(bool)` when the renderer falls back or when the active backend lacks FP64, so the menu stays truthful.
 
 ### `renderer.h`
 
-A small abstract interface (`Renderer`) used by `GLWidget` to initialize, resize, request repaints, and pass HUD data to the Vulkan backend. `supportsCudaInterop()` lets `GLWidget` know whether the backend can consume the CUDA-generated texture.
+Abstract `Renderer` interface used by `GLWidget`: initialization, resizing, repaint requests, HUD data, and the compute backend accessors (`computeBackend()`, `computeApi()`, `selectComputeApi()`, `computeBusy()`, `computeSupportsDouble()`, `computeSurfaceSize()`).
 
 ### `renderer_vulkan.cpp` / `.h`
 
-Vulkan backend. Embeds a `QVulkanWindow` into a container widget, registers an exportable `VkImage` with CUDA via external memory, and draws the CUDA-written image as a full-screen textured triangle. Shaders live in `shaders/*.vert|frag` and are compiled to SPIR-V by `glslc` at configure time and embedded as C arrays.
+Vulkan presentation backend. Embeds a `QVulkanWindow`, chooses a physical device (NVIDIA when CUDA is used, otherwise the probed device), creates the compute backend, and draws the compute image as a full-screen textured triangle plus an alpha-blended HUD. Shaders live in `shaders/` and are compiled to SPIR-V by `glslc` at configure time and embedded as C arrays.
+
+The renderer no longer creates the image itself: it asks the active `ComputeBackend` for it (`createSurface()`), then binds that image view/sampler in its descriptor set. The Vulkan compute backend leaves the image in `SHADER_READ_ONLY_OPTIMAL` and manages its layout transitions; the CUDA backend needs the one-time `UNDEFINED → SHADER_READ_ONLY_OPTIMAL` transition performed by the renderer.
 
 State variables of note:
 - `m_set`: current fractal type (`MandelbrotSet`, `JuliaSet`, `Buddhabrot`, `AntiBuddhabrot`, `LogisticMap`).
-- `m_preceise`: toggles between `float` and `double` CUDA kernels.
+- `m_preceise`: toggles between `float` and `double` kernels.
 - `m_z0` / `m_c0`: complex parameters; interpretation depends on the active set.
 - `m_zoom` / `m_maxZoom`: zoom factor.
 - `m_iter` / `m_maxIter` / `m_iterPerFrame`: progressive iteration budget.
 
+### `compute_backend.h` / `compute_backend.cpp`
+
+The `ComputeBackend` interface plus the factories `createCudaComputeBackend()` / `createVulkanComputeBackend()` (return `nullptr` when not compiled) and `computeBackendCount()`.
+
+### `compute_cuda.cpp`
+
+Thin adapter over `gpumandel.cu`. Creates the exportable image with `registerVulkanImage()`, dispatches the templated `run*` functions, and reports completion via `vulkanRenderBusy()`.
+
+### `compute_vulkan.cpp` / `compute_vulkan.h`
+
+Vulkan compute backend. Owns a `VK_FORMAT_R32G32B32A32_SFLOAT` storage image, a `MandelPoint` state SSBO, a max-hit SSBO, compute pipelines, a descriptor set, a command buffer, and a fence.
+
+- Kernels are dispatched in the same chunk order as the CUDA path: iterate (or random-orbit sampling) → optional max reduction → paint.
+- The per-pixel state buffer is sized for the double layout (`32` bytes/point); the float shaders use their own `20`-byte stride consistently.
+- `Buddhabrot`/`Anti-Buddhabrot` use a counter-based PCG32 RNG seeded per chunk instead of `curand`.
+- `run()` returns the previous chunk's GPU time from timestamp queries.
+- `dumpFrame()` reads the image back and writes a PPM.
+
+Shaders:
+- `shaders/compute_common.glsl` — `Real` type selection (`REAL_BITS`), `Point` struct (std430), PCG helpers.
+- `shaders/compute_iter.comp` — `SET_ID` 0 Mandelbrot, 1 Julia, 2 Buddhabrot, 3 Anti-Buddhabrot, 4 LogisticMap.
+- `shaders/compute_paint.comp` — `PAINT_HITS` 0 escape-time gradient, 1 hit density.
+- `shaders/compute_clear.comp`, `shaders/compute_max.comp` — accumulation reset and max-hit reduction.
+
+Every shader is compiled twice (`-DREAL_BITS=32|64`). CMake's `embed_shader()` compiles and `xxd`-embeds each variant into `build/shaders/*.spv.h`.
+
 ### `gpumandel.cu` / `gpumandel.h`
 
-CUDA runtime and kernels.
+CUDA runtime and kernels (compiled only when the CUDA backend is enabled).
 
 - `listDevices()`: prints CUDA devices at startup.
-- `registerVulkanImage()` / `unregisterVulkanImage()`: create an exportable `VkImage`, import it into CUDA as external memory, and expose the surface object plus image view/sampler used by the backend.
-- `runMandelbrot<T>()`, `runJulia<T>()`, `runBuddha<T>()`, `runAntiBuddha<T>()`, `runLogisticMap<T>()`: templated entry points instantiated explicitly for `float` and `double` in `gpumandel.cu`.
+- `registerVulkanImage()` / `unregisterVulkanImage()`: create an exportable `VkImage`, import it into CUDA as external memory, and expose the surface object plus image view/sampler.
+- `runMandelbrot<T>()`, `runJulia<T>()`, `runBuddha<T>()`, `runAntiBuddha<T>()`, `runLogisticMap<T>()`: templated entry points instantiated explicitly for `float` and `double`.
 - A global `GpuMandelContext g_ctx` holds CUDA events, the mapped graphics resource, the surface object, the pitched `MandelPoint<T>` buffer, `curandState`, and launch dimensions (`dimBlock` is fixed at `{24, 16}`).
-- Kernels write color to the mapped texture via `surf2Dwrite` using the global `g_surfObj` device surface object.
+- Kernels write color via `surf2Dwrite` using the global `g_surfObj` device surface object.
 
-## CUDA build details
+### `mandel_log.cpp` / `.h`
 
-`CMakeLists.txt` does not use CMake’s first-class CUDA language support. Instead it:
+`mandelLog()` appends to `$MANDEL_DEBUG_LOG` when set. It is compiled unconditionally, so logging works in Vulkan-only builds too.
 
-1. Finds `CUDAToolkit` and Qt6.
-2. Defines `CUDA_ARCH_FLAGS` for Pascal through Hopper (`sm_61` to `sm_90`).
-3. Uses `add_custom_command` to invoke `nvcc` manually:
-   ```bash
-   nvcc -c gpumandel.cu -o gpumandel.o
-        -I${CUDAToolkit_INCLUDE_DIRS}
-        -gencode arch=compute_XX,code=sm_XX ...
-        -std=c++17 --expt-relaxed-constexpr -Xcompiler -fPIC
-   ```
-4. Links the resulting `gpumandel.o` object into the `mandel` executable along with `CUDA::cudart` and `CUDA::cuda_driver`.
+## Build details
 
-If you add new `.cu` files or change the architecture list, update the `CUDA_SOURCES` and `CUDA_ARCH_FLAGS` variables in `CMakeLists.txt`.
+`CMakeLists.txt` does not use CMake’s first-class CUDA language support. For the CUDA backend it:
+
+1. Finds `CUDAToolkit` with `QUIET`; if unavailable the backend is dropped (and the build fails only if no backend remains).
+2. Defines `CUDA_ARCH_FLAGS` from the list this `nvcc` supports.
+3. Uses `add_custom_command` to invoke `nvcc` manually and links `gpumandel.o` plus `CUDA::cudart` / `CUDA::cuda_driver`.
+
+Compile definitions: `MANDEL_HAVE_CUDA`, `MANDEL_HAVE_VULKAN_COMPUTE`, `MANDEL_BACKEND_COUNT`, `MANDEL_VERSION`.
+
+The project version lives in `project(... VERSION ...)` at the top of `CMakeLists.txt` and is printed by `./build/mandel --version`. Keep it in sync with the `vX.Y.Z` git tag.
 
 ## Common development commands
 
@@ -132,7 +177,9 @@ cmake --build build
 
 ## Things to know when modifying code
 
-- The drawing backend is Vulkan; `renderer_vulkan.cpp` is always compiled. `GLWidget` stays backend-agnostic behind `Renderer`.
-- Fractal kernels are templated on `float` and `double` and explicitly instantiated at the bottom of `gpumandel.cu`. If you add a new kernel, add instantiations for both types or linking will fail.
-- `GLWidget::calculate` is a static method that selects the float or double template instantiation at runtime based on `m_preceise`. It is only called when the active renderer reports `supportsCudaInterop() == true`.
-- The Vulkan backend registers the CUDA image from `initResources()` once the device exists, selects the NVIDIA GPU explicitly (the machine also exposes AMD Vulkan devices), and moves the image to `SHADER_READ_ONLY_OPTIMAL` before the first draw. `GLWidget::makeObject()` polls `Renderer::isReady()` until that has happened.
+- The drawing backend is always Vulkan; `renderer_vulkan.cpp` is always compiled. `GLWidget` stays backend-agnostic.
+- Add a new compute backend by implementing `ComputeBackend` and wiring a factory + probe entry; the menu is driven by `computeBackendCount()`.
+- CUDA kernels are templated on `float`/`double` and explicitly instantiated at the bottom of `gpumandel.cu`. New kernels need both instantiations.
+- The Vulkan compute shaders are compiled per set and precision from one source via `-D` defines. If you change the `Point` struct or the push-constant block, keep the C++ `StateF`/`StateD` and `PushParams<R>` layouts (and their `static_assert`s) in sync.
+- The backend owns the presented image; the renderer must not destroy it. `selectComputeApi()` and swapchain recreation tear down the descriptor set before the backend image.
+- On the dev machine both backends are compiled and the menu offers the switch; `MANDEL_COMPUTE=vulkan|cuda` selects the startup one for testing.

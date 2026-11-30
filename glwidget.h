@@ -28,6 +28,8 @@ public:
 public slots:
     void useFloat();
     void useDouble();
+    void useCudaBackend();
+    void useVulkanBackend();
     void selectMandelbrot();
     void selectJulia();
     void selectBuddha();
@@ -35,6 +37,13 @@ public slots:
     void selectLogisticMap();
     void resetVars();
     void toggleHud();
+
+signals:
+    // Emitted when the renderer fell back to a different backend than the
+    // menu selected (e.g. CUDA interop unavailable). 0 = CUDA, 1 = Vulkan.
+    void backendChanged(int api);
+    // Emitted when the active backend can or cannot run double precision.
+    void doubleSupportChanged(bool supported);
 
 protected slots:
     void makeObject();
@@ -51,7 +60,10 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
 
-    static float calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter, bool* ok);
+    float calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter, bool* ok);
+    void selectBackend(ComputeApi api);
+    // Reflect the backend actually bound by the renderer in the GUI state.
+    void syncBackendState();
 
     void updateHudOverlay();
     // Discard any in-flight result and restart rendering from iteration 0.
@@ -76,6 +88,8 @@ protected:
     bool m_initialized;
     bool m_renderPending;
     bool m_resizing;
+    int m_lastBackendApi;
+    bool m_doubleSupportKnown;
 
     QFont m_font;
     int m_rowHeight;

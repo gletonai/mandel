@@ -15,7 +15,6 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QVBoxLayout>
-#include "gpumandel.h"
 
 GLWidget::GLWidget(QWidget *parent, Qt::WindowFlags f)
     : QWidget(parent, f)
@@ -28,16 +27,18 @@ GLWidget::GLWidget(QWidget *parent, Qt::WindowFlags f)
     , m_iter(0)
     , m_iterPerFrame(32)
     , m_maxIter(32)
-    , m_maxZoom(5.0)
+    , m_z0(0.0, 0.0)
+    , m_c0(0.0, 0.0)
     , m_zoom(5.0)
+    , m_maxZoom(5.0)
     , m_preceise(true)
     , m_frameTime(0.0f)
     , m_showHud(true)
     , m_initialized(false)
     , m_renderPending(false)
     , m_resizing(false)
-    , m_z0(0.0, 0.0)
-    , m_c0(0.0, 0.0)
+    , m_lastBackendApi(-1)
+    , m_doubleSupportKnown(true)
 {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -129,6 +130,55 @@ void GLWidget::useFloat() {
 void GLWidget::useDouble() {
     m_preceise = true;
     restartFractal();
+}
+
+void GLWidget::useCudaBackend() {
+    selectBackend(ComputeApi::Cuda);
+}
+
+void GLWidget::useVulkanBackend() {
+    selectBackend(ComputeApi::Vulkan);
+}
+
+void GLWidget::selectBackend(ComputeApi api) {
+    if (!m_renderer || !m_renderer->computeBackend())
+        return;
+    if (m_renderer->computeApi() == api)
+        return;
+    if (m_renderer->selectComputeApi(api)) {
+        m_iter = 0;
+        m_renderPending = false;
+        updateHudOverlay();
+        makeObject();
+    } else {
+        // Keep the menu in sync with the backend that is actually running.
+        syncBackendState();
+    }
+}
+
+void GLWidget::syncBackendState() {
+    if (!m_renderer)
+        return;
+    ComputeBackend* backend = m_renderer->computeBackend();
+    if (!backend)
+        return;
+
+    const int api = static_cast<int>(backend->api());
+    if (api != m_lastBackendApi) {
+        m_lastBackendApi = api;
+        emit backendChanged(api);
+    }
+
+    const bool doubleSupported = backend->supportsDouble();
+    if (doubleSupported != m_doubleSupportKnown) {
+        m_doubleSupportKnown = doubleSupported;
+        emit doubleSupportChanged(doubleSupported);
+    }
+    if (!doubleSupported && m_preceise) {
+        m_preceise = false;
+        m_iter = 0;
+        m_renderPending = false;
+    }
 }
 
 void GLWidget::selectMandelbrot() {
@@ -279,14 +329,15 @@ void GLWidget::updateHudOverlay() {
         return;
     }
 
-    const bool calculating = m_resizing || m_renderPending || vulkanRenderBusy() || (m_iter < m_maxIter);
+    const bool calculating = m_resizing || m_renderPending ||
+        (m_renderer && m_renderer->computeBusy()) || (m_iter < m_maxIter);
     // Progress itself is in the Iterations row; Status is just the state.
     m_hudStatus = calculating ? QString("Calculating...") : QString("Ready");
 
     // Only the text block is rendered; the renderer draws it 1:1 at the
     // top-left corner. Keeps the per-update cost tiny.
     const int margin = 10;
-    const int rows = 8;
+    const int rows = 9;
     const int w = margin + m_titleColumnWidth + m_columnWidth + margin;
     const int h = margin + rows * m_rowHeight + margin;
     if (w <= 0 || h <= 0) {
@@ -317,6 +368,8 @@ void GLWidget::updateHudOverlay() {
         row("Iterations:", QString::asprintf("%u", m_maxIter));
     row("Fps:", QString::asprintf("%3.2f", m_frameTime > 0.0f ? 1000.0f / m_frameTime : 0.0f));
     row("Kernel:", m_preceise ? "double" : "float");
+    ComputeBackend* backend = m_renderer ? m_renderer->computeBackend() : nullptr;
+    row("Backend:", backend ? backend->name() : "...");
     row("Area:", QString::asprintf("%ux%u", width(), height()));
     row("Status:", m_hudStatus);
     painter.end();
@@ -350,10 +403,14 @@ void GLWidget::makeObject() {
         return;
     }
 
-    if (!m_renderer->supportsCudaInterop()) {
+    if (!m_renderer->computeBackend()) {
         m_renderer->update();
         return;
     }
+
+    // The renderer may have fallen back to another backend than the menu
+    // predicted; reflect what is actually bound.
+    syncBackendState();
 
     // Finish a deferred surface reallocation (resize happened while the GPU
     // was busy). The new image starts from scratch.
@@ -364,7 +421,7 @@ void GLWidget::makeObject() {
     }
 
     // Keep the UI responsive: never block on a running GPU render.
-    if (vulkanRenderBusy()) {
+    if (m_renderer->computeBusy()) {
         m_timer.setSingleShot(true);
         m_timer.setInterval(10);
         m_timer.start();
@@ -378,8 +435,9 @@ void GLWidget::makeObject() {
         static bool frameDumped = false;
         if (!frameDumped) {
             const char* dumpPath = std::getenv("MANDEL_DUMP_FRAME");
-            if (dumpPath && *dumpPath)
-                frameDumped = dumpVulkanImageToPpm(dumpPath);
+            ComputeBackend* backend = m_renderer->computeBackend();
+            if (dumpPath && *dumpPath && backend)
+                frameDumped = backend->dumpFrame(dumpPath);
         }
         m_renderer->update();
     }
@@ -404,7 +462,7 @@ void GLWidget::makeObject() {
     unsigned rh = static_cast<unsigned>(height());
     unsigned iw = 0;
     unsigned ih = 0;
-    if (getVulkanImageSize(iw, ih)) {
+    if (m_renderer->computeSurfaceSize(iw, ih)) {
         rw = iw;
         rh = ih;
     }
@@ -427,7 +485,6 @@ void GLWidget::makeObject() {
 
     m_renderer->setHudData(m_z0, m_c0, m_zoom, m_maxZoom, m_iter, m_maxIter, m_frameTime, width(), height(), m_preceise);
     m_renderer->setShowHud(m_showHud);
-    static_cast<VulkanRenderer*>(m_renderer)->triggerCudaRender();
 
     // Poll for completion; the completed frame is displayed on the next call.
     m_timer.setSingleShot(true);
@@ -437,46 +494,25 @@ void GLWidget::makeObject() {
 
 float GLWidget::calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter, bool* ok) {
     float frameTime = 0.f;
-    bool success = true;
-    if (preceise) {
-        switch (set) {
-            case MandelbrotSet:
-                success = runMandelbrot<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
-                break;
-            case JuliaSet:
-                success = runJulia<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
-                break;
-            case Buddhabrot:
-                success = runBuddha<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
-                break;
-            case AntiBuddhabrot:
-                success = runAntiBuddha<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
-                break;
-            case LogisticMap:
-                success = runLogisticMap<double>(w, h, z0, c0, zoom, begIter, endIter, &frameTime);
-                break;
-        }
-    } else {
-        std::complex<float> z0f(z0.real(), z0.imag());
-        std::complex<float> c0f(c0.real(), c0.imag());
-        switch (set) {
-            case MandelbrotSet:
-                success = runMandelbrot<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
-                break;
-            case JuliaSet:
-                success = runJulia<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
-                break;
-            case Buddhabrot:
-                success = runBuddha<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
-                break;
-            case AntiBuddhabrot:
-                success = runAntiBuddha<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
-                break;
-            case LogisticMap:
-                success = runLogisticMap<float>(w, h, z0f, c0f, zoom, begIter, endIter, &frameTime);
-                break;
-        }
+    bool success = false;
+
+    ComputeBackend* backend = m_renderer ? m_renderer->computeBackend() : nullptr;
+    if (!backend) {
+        if (ok) *ok = false;
+        return frameTime;
     }
+
+    ComputeSet computeSet = ComputeSet::Mandelbrot;
+    switch (set) {
+        case MandelbrotSet:    computeSet = ComputeSet::Mandelbrot; break;
+        case JuliaSet:         computeSet = ComputeSet::Julia; break;
+        case Buddhabrot:       computeSet = ComputeSet::Buddhabrot; break;
+        case AntiBuddhabrot:   computeSet = ComputeSet::AntiBuddhabrot; break;
+        case LogisticMap:      computeSet = ComputeSet::LogisticMap; break;
+    }
+
+    success = backend->run(computeSet, preceise, z0, c0, zoom,
+                           begIter, endIter, &frameTime);
     if (ok) *ok = success;
     return frameTime;
 }

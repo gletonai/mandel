@@ -1,15 +1,22 @@
 // copyright by letonga 2015
 
 #include "renderer_vulkan.h"
+#include "backend_probe.h"
+#include "compute_backend.h"
+#include "mandel_log.h"
+#if defined(MANDEL_HAVE_CUDA)
 #include "gpumandel.h"
+#endif
 #include "fullscreen.vert.spv.h"
 #include "fullscreen.frag.spv.h"
 #include "hud.frag.spv.h"
 #include <QVulkanDeviceFunctions>
 #include <QVulkanFunctions>
 #include <vulkan/vulkan.h>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <vector>
 #include <QCoreApplication>
 #include <QKeyEvent>
@@ -26,6 +33,7 @@ class VulkanRendererImpl : public QVulkanWindowRenderer {
 public:
     explicit VulkanRendererImpl(VulkanWindow* window)
         : m_window(window)
+        , m_api(preferredComputeApi())
     {}
 
     void initResources() override;
@@ -44,8 +52,17 @@ public:
     void setImageView(VkImageView view) { m_imageView = view; }
     void setSampler(VkSampler sampler) { m_sampler = sampler; }
 
-    // Complete a deferred CUDA-image reallocation once the GPU is idle.
+    // Complete a deferred image reallocation once the GPU is idle.
     bool finishPendingInterop();
+
+    // Compute backend selected for this device (CUDA or Vulkan compute).
+    ComputeBackend* backend() const { return m_backend.get(); }
+    ComputeApi computeApi() const { return m_api; }
+    bool selectComputeApi(ComputeApi api);
+    bool computeSupportsDouble() const;
+    bool computeBusy() const;
+    bool surfaceSize(unsigned& width, unsigned& height) const;
+    bool surfaceReady() const { return m_imageView != VK_NULL_HANDLE; }
 
     // HUD overlay, independent of the CUDA render.
     void setHudImage(const unsigned char* rgba, int width, int height, int pitch);
@@ -88,7 +105,12 @@ private:
     int m_hudPixelH = 0;
 
     VkShaderModule createShaderModule(const std::vector<uint32_t>& code);
-    void registerInteropForSwapchain();
+    bool registerComputeSurface();
+    bool ensureBackend();
+    bool createBackend(ComputeApi api);
+
+    std::unique_ptr<ComputeBackend> m_backend;
+    ComputeApi m_api = ComputeApi::Vulkan;
     void createDescriptorSetLayout();
     void createDescriptorPool();
     void createDescriptorSet();
@@ -171,15 +193,15 @@ void VulkanRendererImpl::initSwapChainResources() {
     destroyPipeline();
     createPipeline();
 
-    if (vulkanRenderBusy()) {
-        // A CUDA render is still running on the old image. Keep it (the window
+    if (computeBusy()) {
+        // A render is still running on the old image. Keep it (the window
         // just shows it stretched) and reallocate once the GPU is idle, so the
         // GUI thread never waits for the render.
         m_pendingInterop = true;
         mandelLog("vulkan: swapchain=%dx%d, deferring image reallocation",
                   m_window->swapChainImageSize().width(), m_window->swapChainImageSize().height());
     } else {
-        registerInteropForSwapchain();
+        registerComputeSurface();
         m_pendingInterop = false;
     }
 
@@ -190,53 +212,177 @@ void VulkanRendererImpl::initSwapChainResources() {
 }
 
 bool VulkanRendererImpl::finishPendingInterop() {
-    if (!m_pendingInterop || vulkanRenderBusy())
+    if (!m_pendingInterop || computeBusy())
         return false;
     m_pendingInterop = false;
-    registerInteropForSwapchain();
+    registerComputeSurface();
     return true;
 }
 
-void VulkanRendererImpl::registerInteropForSwapchain() {
-    VkDevice dev = m_window->device();
-    VkPhysicalDevice physDev = m_window->physicalDevice();
-    VkQueue queue = m_window->graphicsQueue();
-    if (!dev || !physDev || !queue) {
-        std::cerr << "Vulkan ERROR: device/queue unavailable, CUDA interop disabled" << std::endl;
-        mandelLog("vulkan: registerInterop: device/queue unavailable");
-        return;
-    }
+bool VulkanRendererImpl::createBackend(ComputeApi api) {
+    std::unique_ptr<ComputeBackend> backend;
+    if (api == ComputeApi::Cuda)
+        backend = createCudaComputeBackend();
+    else
+        backend = createVulkanComputeBackend();
+    if (!backend || !backend->supported())
+        return false;
 
-    // GPU is idle for CUDA; also drain Vulkan before tearing the image down.
+    VkDevice dev = m_window->device();
+    if (!dev)
+        return false;
+
+    const BackendProbe& probe = probeComputeBackends();
+    const bool doubleSupported = (api == ComputeApi::Cuda) ? true : probe.vulkanDoubleSupported;
+    if (!backend->bind(dev, m_window->physicalDevice(), m_window->graphicsQueue(),
+                       m_window->graphicsQueueFamilyIndex(),
+                       m_window->vulkanInstance()->deviceFunctions(dev),
+                       m_window->vulkanInstance()->functions(),
+                       doubleSupported))
+        return false;
+
+    m_api = api;
+    m_backend = std::move(backend);
+    mandelLog("vulkan: compute backend %s (double=%d)", m_backend->name(),
+              doubleSupported ? 1 : 0);
+    return true;
+}
+
+bool VulkanRendererImpl::ensureBackend() {
+    if (m_backend)
+        return true;
+    return createBackend(m_api);
+}
+
+bool VulkanRendererImpl::registerComputeSurface() {
+    VkDevice dev = m_window->device();
+    if (!dev)
+        return false;
+
     funcs()->vkDeviceWaitIdle(dev);
     destroyDescriptorPool();
-    unregisterVulkanImage();
+    if (m_backend)
+        m_backend->destroySurface();
     m_image = VK_NULL_HANDLE;
     m_imageView = VK_NULL_HANDLE;
     m_sampler = VK_NULL_HANDLE;
     m_layoutInitialized = false;
+    m_imageWidth = 0;
+    m_imageHeight = 0;
 
     QSize sz = m_window->swapChainImageSize();
-    unsigned w = sz.width() > 0 ? static_cast<unsigned>(sz.width()) : 640;
-    unsigned h = sz.height() > 0 ? static_cast<unsigned>(sz.height()) : 512;
-    mandelLog("vulkan: swapchain resources device=%p queue=%p swapchain=%dx%d",
-              (void*)dev, (void*)queue, sz.width(), sz.height());
-    if (registerVulkanImage(dev, physDev, queue, m_window->graphicsQueueFamilyIndex(), w, h)) {
-        m_image = static_cast<VkImage>(getVulkanImage());
-        m_imageView = static_cast<VkImageView>(getVulkanImageView());
-        m_sampler = static_cast<VkSampler>(getVulkanSampler());
-        m_imageWidth = w;
-        m_imageHeight = h;
-        std::cerr << "Vulkan/CUDA interop image: " << w << "x" << h << std::endl;
-        mandelLog("vulkan: interop OK image=%p view=%p sampler=%p size=%ux%u",
-                  (void*)m_image, (void*)m_imageView, (void*)m_sampler, w, h);
-    } else {
-        std::cerr << "Vulkan/CUDA interop setup failed, rendering clear color only" << std::endl;
-        mandelLog("vulkan: interop FAILED");
+    const unsigned defaultW = sz.width() > 0 ? static_cast<unsigned>(sz.width()) : 640;
+    const unsigned defaultH = sz.height() > 0 ? static_cast<unsigned>(sz.height()) : 512;
+
+    auto tryBackend = [&](ComputeApi api, unsigned& w, unsigned& h) {
+        if (!m_backend || m_backend->api() != api) {
+            if (m_backend) {
+                m_backend->unbind();
+                m_backend.reset();
+            }
+            if (!createBackend(api))
+                return false;
+        }
+        w = defaultW;
+        h = defaultH;
+        return m_backend->createSurface(w, h) && m_backend->imageView() != VK_NULL_HANDLE;
+    };
+
+    unsigned w = defaultW;
+    unsigned h = defaultH;
+    bool ok = tryBackend(m_api, w, h);
+    if (!ok) {
+        const ComputeApi other = (m_api == ComputeApi::Cuda) ? ComputeApi::Vulkan
+                                                             : ComputeApi::Cuda;
+        if (m_backend) {
+            m_backend->unbind();
+            m_backend.reset();
+        }
+        m_api = other;
+        mandelLog("vulkan: backend failed, falling back to %d", static_cast<int>(other));
+        ok = tryBackend(other, w, h);
     }
+    if (!ok) {
+        std::cerr << "Vulkan ERROR: no compute backend could create the image" << std::endl;
+        mandelLog("vulkan: all compute backends failed");
+        return false;
+    }
+
+    m_image = m_backend->image();
+    m_imageView = m_backend->imageView();
+    m_sampler = m_backend->sampler();
+    m_imageWidth = w;
+    m_imageHeight = h;
+    // The Vulkan backend manages the image layout itself and leaves the image
+    // in SHADER_READ_ONLY_OPTIMAL; the CUDA path needs the one-time
+    // UNDEFINED -> SHADER_READ_ONLY transition below.
+    m_layoutInitialized = (m_backend->api() == ComputeApi::Vulkan);
+    std::cerr << "Compute backend: " << m_backend->name() << " image " << w << "x" << h
+              << std::endl;
+    mandelLog("vulkan: backend=%s image=%p view=%p sampler=%p size=%ux%u",
+              m_backend->name(), (void*)m_image, (void*)m_imageView, (void*)m_sampler, w, h);
 
     createDescriptorPool();
     createDescriptorSet();
+    return true;
+}
+
+bool VulkanRendererImpl::selectComputeApi(ComputeApi api) {
+    if (m_backend && m_api == api)
+        return true;
+    if (!m_window || !m_window->device()) {
+        m_api = api;
+        return true;
+    }
+
+    const ComputeApi previous = m_api;
+    funcs()->vkDeviceWaitIdle(m_window->device());
+    destroyDescriptorPool();
+    if (m_backend) {
+        m_backend->unbind();
+        m_backend.reset();
+    }
+    m_image = VK_NULL_HANDLE;
+    m_imageView = VK_NULL_HANDLE;
+    m_sampler = VK_NULL_HANDLE;
+    m_layoutInitialized = false;
+    m_api = api;
+
+    if (registerComputeSurface() && m_backend && m_backend->api() == api) {
+        if (m_window->eventTarget())
+            QMetaObject::invokeMethod(m_window->eventTarget(), "restartRender",
+                                      Qt::QueuedConnection);
+        return true;
+    }
+
+    // Could not switch; restore the previous backend.
+    if (m_backend) {
+        m_backend->unbind();
+        m_backend.reset();
+    }
+    m_api = previous;
+    registerComputeSurface();
+    return false;
+}
+
+bool VulkanRendererImpl::computeSupportsDouble() const {
+    if (m_backend)
+        return m_backend->supportsDouble();
+    if (m_api == ComputeApi::Cuda)
+        return true;
+    return probeComputeBackends().vulkanDoubleSupported;
+}
+
+bool VulkanRendererImpl::computeBusy() const {
+    return m_backend && m_backend->busy();
+}
+
+bool VulkanRendererImpl::surfaceSize(unsigned& width, unsigned& height) const {
+    if (!m_imageView)
+        return false;
+    width = m_imageWidth;
+    height = m_imageHeight;
+    return true;
 }
 
 void VulkanRendererImpl::releaseSwapChainResources() {
@@ -246,11 +392,14 @@ void VulkanRendererImpl::releaseSwapChainResources() {
 
 void VulkanRendererImpl::releaseResources() {
     destroyPipeline();
-    // Descriptors reference the image view; drop them before unregistering.
+    // Descriptors reference the image view; drop them before the backend.
     destroyDescriptorResources();
     destroyHudTexture();
-    // Release the CUDA/Vulkan shared image before the device goes away.
-    unregisterVulkanImage();
+    // Release the compute backend and its image before the device goes away.
+    if (m_backend) {
+        m_backend->unbind();
+        m_backend.reset();
+    }
     m_image = VK_NULL_HANDLE;
     m_imageView = VK_NULL_HANDLE;
     m_sampler = VK_NULL_HANDLE;
@@ -913,24 +1062,54 @@ bool VulkanRenderer::initialize() {
     m_window->setVulkanInstance(m_instance);
     m_window->setEventTarget(m_parent);
 
-    // CUDA interop needs the NVIDIA GPU; prefer it over any integrated device.
+    const BackendProbe& probe = probeComputeBackends();
+
+    // CUDA interop needs the NVIDIA GPU. When CUDA is not usable, take the
+    // device the probe found for Vulkan compute.
     const auto devices = m_window->availablePhysicalDevices();
     int chosen = -1;
     for (int i = 0; i < devices.size(); ++i) {
-        mandelLog("vulkan: device[%d] vendor=0x%04x name=%s", i, devices[i].vendorID, devices[i].deviceName);
-        if (devices[i].vendorID == 0x10DE && chosen < 0) // NVIDIA
-            chosen = i;
+        mandelLog("vulkan: device[%d] vendor=0x%04x name=%s", i,
+                  devices[i].vendorID, devices[i].deviceName);
+    }
+    if (probe.cudaSupported) {
+        for (int i = 0; i < devices.size(); ++i) {
+            if (devices[i].vendorID == 0x10DE) { // NVIDIA
+                chosen = i;
+                break;
+            }
+        }
+    }
+    if (chosen < 0 && probe.vulkanDeviceIndex >= 0) {
+        for (int i = 0; i < devices.size(); ++i) {
+            if (samePhysicalDevice(devices[i], probe.vulkanDeviceProps)) {
+                chosen = i;
+                break;
+            }
+        }
+        if (chosen < 0 && probe.vulkanDeviceIndex < devices.size())
+            chosen = probe.vulkanDeviceIndex;
     }
     if (chosen >= 0) {
         m_window->setPhysicalDeviceIndex(chosen);
-        mandelLog("vulkan: selected device index %d", chosen);
+        mandelLog("vulkan: selected device index %d (%s)", chosen, devices[chosen].deviceName);
     } else {
-        mandelLog("vulkan: no NVIDIA device found, using default");
+        mandelLog("vulkan: no preferred device found, using Qt default");
     }
 
-    // Required for exporting the image memory to CUDA.
-    m_window->setDeviceExtensions({ "VK_KHR_external_memory_fd",
-                                    "VK_KHR_external_memory" });
+    // 64-bit floats are required by the double precision compute shaders.
+    const bool wantDouble = probe.cudaSupported || probe.vulkanDoubleSupported;
+    if (wantDouble) {
+        m_window->setEnabledFeaturesModifier([](VkPhysicalDeviceFeatures& features) {
+            features.shaderFloat64 = VK_TRUE;
+        });
+    }
+
+    // External memory is only used by the CUDA backend.
+    if (probe.cudaCompiled && probe.cudaSupported) {
+        m_window->setDeviceExtensions({ "VK_KHR_external_memory_fd",
+                                        "VK_KHR_external_memory" });
+    }
     m_container = QWidget::createWindowContainer(m_window, m_parent);
     m_container->setGeometry(m_parent->rect());
 
@@ -957,9 +1136,6 @@ void VulkanRenderer::update() {
 }
 
 void VulkanRenderer::cleanup() {
-    // First unregister Vulkan image from CUDA
-    unregisterVulkanImage();
-
     // The container owns the embedded QWindow; deleting it destroys the
     // window (and the QVulkanWindowRenderer) as well.
     delete m_container;
@@ -975,15 +1151,48 @@ QWidget* VulkanRenderer::widget() {
 }
 
 void* VulkanRenderer::getVulkanImageView() const {
-    return ::getVulkanImageView();
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return (impl && impl->backend()) ? impl->backend()->imageView() : nullptr;
 }
 
 void* VulkanRenderer::getVulkanSampler() const {
-    return ::getVulkanSampler();
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return (impl && impl->backend()) ? impl->backend()->sampler() : nullptr;
 }
 
 bool VulkanRenderer::isReady() const {
-    return ::getVulkanImageView() != nullptr;
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return impl && impl->surfaceReady();
+}
+
+ComputeBackend* VulkanRenderer::computeBackend() const {
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return impl ? impl->backend() : nullptr;
+}
+
+ComputeApi VulkanRenderer::computeApi() const {
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return impl ? impl->computeApi() : preferredComputeApi();
+}
+
+bool VulkanRenderer::selectComputeApi(ComputeApi api) {
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return impl ? impl->selectComputeApi(api) : false;
+}
+
+bool VulkanRenderer::computeBusy() const {
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return impl && impl->computeBusy();
+}
+
+bool VulkanRenderer::computeSupportsDouble() const {
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return impl ? impl->computeSupportsDouble() : true;
+}
+
+bool VulkanRenderer::computeSurfaceSize(unsigned& width, unsigned& height) const {
+    VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
+    return impl ? impl->surfaceSize(width, height) : false;
 }
 
 bool VulkanRenderer::refreshSurface() {
@@ -999,10 +1208,4 @@ void VulkanRenderer::setShowHud(bool show) {
 void VulkanRenderer::setHudImage(const unsigned char* rgba, int width, int height, int pitch) {
     if (m_window && m_window->rendererImpl())
         m_window->rendererImpl()->setHudImage(rgba, width, height, pitch);
-}
-
-void VulkanRenderer::triggerCudaRender() {
-    // This will be called from GLWidget::makeObject()
-    // The actual CUDA render is done via the gpumandel functions
-    // which use the global g_ctx that was set up by registerVulkanImage()
 }

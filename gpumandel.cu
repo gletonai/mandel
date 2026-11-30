@@ -6,6 +6,7 @@
 #endif
 
 #include "gpumandel.h"
+#include "mandel_log.h"
 #include <algorithm>
 #include <iostream>
 #include <vector>
@@ -34,20 +35,6 @@ static void ensureParentDir(const char* filePath) {
             if (!current.empty()) ::mkdir(current.c_str(), 0777);
         }
     }
-}
-
-void mandelLog(const char* fmt, ...) {
-    const char* path = std::getenv("MANDEL_DEBUG_LOG");
-    if (!path || !*path) return;
-    ensureParentDir(path);
-    FILE* f = std::fopen(path, "a");
-    if (!f) return;
-    va_list ap;
-    va_start(ap, fmt);
-    std::vfprintf(f, fmt, ap);
-    va_end(ap);
-    std::fputc('\n', f);
-    std::fclose(f);
 }
 
 // Global context structure to replace scattered global variables

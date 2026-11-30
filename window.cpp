@@ -2,6 +2,8 @@
 
 #include "window.h"
 #include "glwidget.h"
+#include "backend_probe.h"
+#include "compute_backend.h"
 #include <QSurfaceFormat>
 
 window::window() {
@@ -39,6 +41,51 @@ window::window() {
 		QMenu* m = mb->addMenu("Kernel");
 		m->addAction(m_floatAction);
 		m->addAction(m_doubleAction);
+
+		const BackendProbe& probe = probeComputeBackends();
+		const ComputeApi active = preferredComputeApi();
+
+		// Only offer the backend switch when both were compiled. A single
+		// backend build has nothing to toggle, so the menu stays as it was.
+		if (computeBackendCount() > 1) {
+			QActionGroup* backendGroup = new QActionGroup(this);
+			backendGroup->setExclusive(true);
+
+			m_cudaAction = new QAction("CUDA compute", this);
+			m_cudaAction->setCheckable(true);
+			m_cudaAction->setEnabled(probe.cudaSupported);
+			backendGroup->addAction(m_cudaAction);
+			connect(m_cudaAction, &QAction::triggered, glw, &GLWidget::useCudaBackend);
+
+			m_vulkanAction = new QAction("Vulkan compute", this);
+			m_vulkanAction->setCheckable(true);
+			m_vulkanAction->setEnabled(probe.vulkanSupported);
+			backendGroup->addAction(m_vulkanAction);
+			connect(m_vulkanAction, &QAction::triggered, glw, &GLWidget::useVulkanBackend);
+
+			// Check the backend that will actually run. If the preferred one
+			// is unavailable, the other is selected.
+			if (active == ComputeApi::Cuda && probe.cudaSupported)
+				m_cudaAction->setChecked(true);
+			else if (probe.vulkanSupported)
+				m_vulkanAction->setChecked(true);
+			else
+				m_cudaAction->setChecked(true);
+
+			m->addSeparator();
+			m->addAction(m_cudaAction);
+			m->addAction(m_vulkanAction);
+
+			connect(glw, &GLWidget::backendChanged, this, &window::onBackendChanged);
+			connect(glw, &GLWidget::doubleSupportChanged, this, &window::onDoubleSupportChanged);
+		}
+
+		// Double precision requires FP64 on the selected backend.
+		const bool doubleSupported =
+			(active == ComputeApi::Cuda) ? true : probe.vulkanDoubleSupported;
+		m_doubleAction->setEnabled(doubleSupported);
+		if (!doubleSupported)
+			m_floatAction->setChecked(true);
 	}
 	{
 		m_hudAction = new QAction("Toggle Hud", this);
@@ -112,6 +159,29 @@ window::window() {
 }
 
 window::~window() {
+}
+
+void window::onBackendChanged(int api) {
+	// 0 = CUDA, 1 = Vulkan; keep the check mark and availability in sync when
+	// the renderer falls back to the other backend.
+	if (m_cudaAction)
+		m_cudaAction->setChecked(api == 0);
+	if (m_vulkanAction)
+		m_vulkanAction->setChecked(api == 1);
+
+	const bool doubleSupported =
+		(api == 0) ? true : probeComputeBackends().vulkanDoubleSupported;
+	if (m_doubleAction)
+		m_doubleAction->setEnabled(doubleSupported);
+	if (!doubleSupported && m_floatAction)
+		m_floatAction->setChecked(true);
+}
+
+void window::onDoubleSupportChanged(bool supported) {
+	if (m_doubleAction)
+		m_doubleAction->setEnabled(supported);
+	if (!supported && m_floatAction)
+		m_floatAction->setChecked(true);
 }
 
 void window::toggleFullScreen() {

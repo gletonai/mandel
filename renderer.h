@@ -2,6 +2,8 @@
 #ifndef RENDERER_H
 #define RENDERER_H
 
+#include "compute_backend.h"
+
 #include <QWidget>
 #include <complex>
 
@@ -13,8 +15,20 @@ public:
     virtual void resize(int width, int height) = 0;
     virtual void update() = 0;
     virtual void cleanup() = 0;
-    virtual bool supportsCudaInterop() const = 0;
     virtual bool isReady() const { return true; }
+
+    // Compute backend currently bound to the shared image (nullptr until the
+    // Vulkan device and image exist).
+    virtual ComputeBackend* computeBackend() const = 0;
+    virtual ComputeApi computeApi() const = 0;
+    virtual bool selectComputeApi(ComputeApi api) { (void)api; return false; }
+    virtual bool computeBusy() const { return false; }
+    virtual bool computeSupportsDouble() const { return true; }
+    virtual bool computeSurfaceSize(unsigned& width, unsigned& height) const {
+        (void)width; (void)height;
+        return false;
+    }
+
     // Finish any deferred surface reallocation; true if the image changed.
     virtual bool refreshSurface() { return false; }
     virtual void setHudData(

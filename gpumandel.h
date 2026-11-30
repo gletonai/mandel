@@ -18,8 +18,8 @@ bool getVulkanImageSize(unsigned& w, unsigned& h);
 // True while a previously launched (asynchronous) render is still running.
 bool vulkanRenderBusy();
 
-// Diagnostics: append a line to $MANDEL_DEBUG_LOG when set.
-void mandelLog(const char* fmt, ...);
+#include "mandel_log.h"
+
 // Copy the CUDA-written image to a binary PPM file.
 bool dumpVulkanImageToPpm(const char* path);
 
