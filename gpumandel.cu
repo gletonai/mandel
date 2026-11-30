@@ -50,11 +50,8 @@ struct GpuMandelContext {
     dim3 dimGrid{0, 0};
     dim3 dimTex{0, 0};
 
-    // Vulkan interop
-    VkImage vkImage = VK_NULL_HANDLE;
-    VkDeviceMemory vkMem = VK_NULL_HANDLE;
-    VkImageView vkImageView = VK_NULL_HANDLE;
-    VkSampler vkSampler = VK_NULL_HANDLE;
+    // Vulkan interop. The VkImage and its memory are owned by the renderer;
+    // only the device/queue used for exporting the handle are kept here.
     VkDevice vkDevice = VK_NULL_HANDLE;
     VkQueue vkQueue = VK_NULL_HANDLE;
     uint32_t vkQueueFamily = 0;
@@ -677,118 +674,49 @@ void listDevices() {
     }
 }
 
-bool registerVulkanImage(void* device, void* physicalDevice, void* queue, uint32_t queueFamily, unsigned& w, unsigned& h) {
+bool registerVulkanImage(void* device, void* queue, uint32_t queueFamily,
+                         void* image, void* memory, unsigned long long allocationSize,
+                         unsigned w, unsigned h) {
     VkDevice vkDevice = static_cast<VkDevice>(device);
-    VkPhysicalDevice vkPhysDev = static_cast<VkPhysicalDevice>(physicalDevice);
     VkQueue vkQueue = static_cast<VkQueue>(queue);
+    VkImage vkImage = static_cast<VkImage>(image);
+    VkDeviceMemory vkMem = static_cast<VkDeviceMemory>(memory);
+
+    if (!vkDevice || !vkQueue || !vkImage || !vkMem || w == 0 || h == 0) {
+        mandelLog("interop: invalid surface handle image=%p mem=%p size=%ux%u",
+                  image, memory, w, h);
+        return false;
+    }
 
     g_ctx.vkDevice = vkDevice;
     g_ctx.vkQueue = vkQueue;
     g_ctx.vkQueueFamily = queueFamily;
-
     g_ctx.dimTex.x = w;
     g_ctx.dimTex.y = h;
-    mandelLog("interop: register start device=%p physDev=%p queue=%p qf=%u size=%ux%u",
-              device, physicalDevice, queue, queueFamily, w, h);
+    mandelLog("interop: register start device=%p image=%p mem=%p alloc=%llu size=%ux%u",
+              device, image, memory, allocationSize, w, h);
 
-    // Create VkImage with external memory support
-    VkImageCreateInfo imgInfo = {};
-    imgInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-    imgInfo.imageType = VK_IMAGE_TYPE_2D;
-    imgInfo.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-    imgInfo.extent = {w, h, 1};
-    imgInfo.mipLevels = 1;
-    imgInfo.arrayLayers = 1;
-    imgInfo.samples = VK_SAMPLE_COUNT_1_BIT;
-    imgInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
-    imgInfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
-    imgInfo.flags = 0;
-    imgInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-
-    VkExternalMemoryImageCreateInfo extImgInfo = {};
-    extImgInfo.sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO;
-    extImgInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
-    imgInfo.pNext = &extImgInfo;
-
-    VkResult res = vkCreateImage(vkDevice, &imgInfo, nullptr, &g_ctx.vkImage);
-    if (res != VK_SUCCESS) {
-        std::cerr << "Vulkan ERROR (vkCreateImage): " << res << std::endl;
-        mandelLog("interop: vkCreateImage FAILED res=%d", (int)res);
-        return false;
-    }
-    mandelLog("interop: vkCreateImage OK image=%p", (void*)g_ctx.vkImage);
-
-    // Get memory requirements
-    VkMemoryRequirements memReq;
-    vkGetImageMemoryRequirements(vkDevice, g_ctx.vkImage, &memReq);
-
-    // Find memory type with DEVICE_LOCAL and exportable
-    VkPhysicalDeviceMemoryProperties memProps;
-    vkGetPhysicalDeviceMemoryProperties(vkPhysDev, &memProps);
-
-    uint32_t memTypeIdx = UINT32_MAX;
-    for (uint32_t i = 0; i < memProps.memoryTypeCount; ++i) {
-        if ((memReq.memoryTypeBits & (1 << i)) &&
-            (memProps.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) {
-            memTypeIdx = i;
-            break;
-        }
-    }
-    if (memTypeIdx == UINT32_MAX) {
-        std::cerr << "Vulkan ERROR: No suitable memory type found" << std::endl;
-        return false;
-    }
-
-    // Allocate memory with export handle. A dedicated allocation is the
-    // safest route for exported image memory.
-    VkMemoryDedicatedAllocateInfo dedicatedInfo = {};
-    dedicatedInfo.sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO;
-    dedicatedInfo.image = g_ctx.vkImage;
-
-    VkExportMemoryAllocateInfo exportInfo = {};
-    exportInfo.sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO;
-    exportInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
-
-    dedicatedInfo.pNext = &exportInfo;
-
-    VkMemoryAllocateInfo allocInfo = {};
-    allocInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
-    allocInfo.allocationSize = memReq.size;
-    allocInfo.memoryTypeIndex = memTypeIdx;
-    allocInfo.pNext = &dedicatedInfo;
-
-    mandelLog("interop: memReq.size=%llu memTypeIdx=%u", (unsigned long long)memReq.size, memTypeIdx);
-    res = vkAllocateMemory(vkDevice, &allocInfo, nullptr, &g_ctx.vkMem);
-    if (res != VK_SUCCESS) {
-        std::cerr << "Vulkan ERROR (vkAllocateMemory): " << res << std::endl;
-        mandelLog("interop: vkAllocateMemory FAILED res=%d", (int)res);
-        return false;
-    }
-    mandelLog("interop: vkAllocateMemory OK");
-
-    res = vkBindImageMemory(vkDevice, g_ctx.vkImage, g_ctx.vkMem, 0);
-    if (res != VK_SUCCESS) {
-        std::cerr << "Vulkan ERROR (vkBindImageMemory): " << res << std::endl;
-        return false;
-    }
-
-    // Export FD
+    // The image and its exportable allocation belong to the renderer. Export
+    // a handle for that allocation and import it into CUDA.
     VkMemoryGetFdInfoKHR fdInfo = {};
     fdInfo.sType = VK_STRUCTURE_TYPE_MEMORY_GET_FD_INFO_KHR;
-    fdInfo.memory = g_ctx.vkMem;
+    fdInfo.memory = vkMem;
     fdInfo.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT;
 
-    PFN_vkGetMemoryFdKHR vkGetMemoryFdKHR = (PFN_vkGetMemoryFdKHR)vkGetDeviceProcAddr(vkDevice, "vkGetMemoryFdKHR");
+    PFN_vkGetMemoryFdKHR vkGetMemoryFdKHR =
+        (PFN_vkGetMemoryFdKHR)vkGetDeviceProcAddr(vkDevice, "vkGetMemoryFdKHR");
     if (!vkGetMemoryFdKHR) {
         std::cerr << "Vulkan ERROR: vkGetMemoryFdKHR not available" << std::endl;
+        unregisterVulkanImage();
         return false;
     }
 
     int fd = -1;
-    res = vkGetMemoryFdKHR(vkDevice, &fdInfo, &fd);
+    VkResult res = vkGetMemoryFdKHR(vkDevice, &fdInfo, &fd);
     if (res != VK_SUCCESS || fd < 0) {
         std::cerr << "Vulkan ERROR (vkGetMemoryFdKHR): " << res << " fd=" << fd << std::endl;
         mandelLog("interop: vkGetMemoryFdKHR FAILED res=%d fd=%d", (int)res, fd);
+        unregisterVulkanImage();
         return false;
     }
     mandelLog("interop: vkGetMemoryFdKHR OK fd=%d", fd);
@@ -797,13 +725,14 @@ bool registerVulkanImage(void* device, void* physicalDevice, void* queue, uint32
     cudaExternalMemoryHandleDesc extMemDesc = {};
     extMemDesc.type = cudaExternalMemoryHandleTypeOpaqueFd;
     extMemDesc.handle.fd = fd;
-    extMemDesc.size = memReq.size;
+    extMemDesc.size = allocationSize;
 
     cudaError_t err = cudaImportExternalMemory(&g_ctx.extMem, &extMemDesc);
     if (err != cudaSuccess) {
         std::cerr << "CUDA ERROR (cudaImportExternalMemory): " << cudaGetErrorString(err) << std::endl;
         mandelLog("interop: cudaImportExternalMemory FAILED: %s", cudaGetErrorString(err));
         close(fd);
+        unregisterVulkanImage();
         return false;
     }
     mandelLog("interop: imported external memory size=%llu fd=%d", (unsigned long long)extMemDesc.size, fd);
@@ -823,6 +752,7 @@ bool registerVulkanImage(void* device, void* physicalDevice, void* queue, uint32
     if (err != cudaSuccess) {
         std::cerr << "CUDA ERROR (cudaExternalMemoryGetMappedMipmappedArray): " << cudaGetErrorString(err) << std::endl;
         mandelLog("interop: mapped mipmapped array FAILED: %s", cudaGetErrorString(err));
+        unregisterVulkanImage();
         return false;
     }
     mandelLog("interop: mapped mipmapped array OK");
@@ -834,6 +764,7 @@ bool registerVulkanImage(void* device, void* physicalDevice, void* queue, uint32
         const char* errStr;
         cuGetErrorString(cuRes, &errStr);
         std::cerr << "CUDA DRIVER ERROR (cuMipmappedArrayGetLevel): " << errStr << std::endl;
+        unregisterVulkanImage();
         return false;
     }
 
@@ -848,79 +779,40 @@ bool registerVulkanImage(void* device, void* physicalDevice, void* queue, uint32
     err = cudaCreateSurfaceObject(&g_ctx.surfObj, &resDesc);
     if (err != cudaSuccess) {
         std::cerr << "CUDA ERROR (cudaCreateSurfaceObject): " << cudaGetErrorString(err) << std::endl;
+        unregisterVulkanImage();
         return false;
     }
     cudaMemcpyToSymbol(g_surfObj, &g_ctx.surfObj, sizeof(cudaSurfaceObject_t));
 
     // Create events
     err = cudaEventCreate(&g_ctx.begin);
-    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate begin): " << cudaGetErrorString(err) << std::endl; return false; }
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate begin): " << cudaGetErrorString(err) << std::endl; unregisterVulkanImage(); return false; }
     err = cudaEventCreate(&g_ctx.end);
-    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate end): " << cudaGetErrorString(err) << std::endl; return false; }
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate end): " << cudaGetErrorString(err) << std::endl; unregisterVulkanImage(); return false; }
     err = cudaEventCreateWithFlags(&g_ctx.frameDone, cudaEventDisableTiming);
-    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate frameDone): " << cudaGetErrorString(err) << std::endl; return false; }
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaEventCreate frameDone): " << cudaGetErrorString(err) << std::endl; unregisterVulkanImage(); return false; }
     g_ctx.havePrevTiming = false;
 
     // Allocate maxHit buffer
     err = cudaMalloc(&g_ctx.maxHit, sizeof(unsigned));
-    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMalloc maxHit): " << cudaGetErrorString(err) << std::endl; return false; }
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMalloc maxHit): " << cudaGetErrorString(err) << std::endl; unregisterVulkanImage(); return false; }
 
     // Allocate fractal buffer
     g_ctx.fractal.xsize = w;
     g_ctx.fractal.ysize = h;
     err = cudaMallocPitch(&g_ctx.fractal.ptr, &g_ctx.fractal.pitch, g_ctx.fractal.xsize * sizeof(MandelPoint<double>), g_ctx.fractal.ysize);
-    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMallocPitch fractal): " << cudaGetErrorString(err) << std::endl; return false; }
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMallocPitch fractal): " << cudaGetErrorString(err) << std::endl; unregisterVulkanImage(); return false; }
     // Fresh image => fresh accumulation state.
     err = cudaMemset(g_ctx.fractal.ptr, 0, g_ctx.fractal.pitch * g_ctx.fractal.ysize);
-    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMemset fractal): " << cudaGetErrorString(err) << std::endl; return false; }
-
-    // Create VkImageView
-    VkImageViewCreateInfo viewInfo = {};
-    viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-    viewInfo.image = g_ctx.vkImage;
-    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-    viewInfo.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-    viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    viewInfo.subresourceRange.baseMipLevel = 0;
-    viewInfo.subresourceRange.levelCount = 1;
-    viewInfo.subresourceRange.baseArrayLayer = 0;
-    viewInfo.subresourceRange.layerCount = 1;
-
-    res = vkCreateImageView(vkDevice, &viewInfo, nullptr, &g_ctx.vkImageView);
-    if (res != VK_SUCCESS) {
-        std::cerr << "Vulkan ERROR (vkCreateImageView): " << res << std::endl;
-        mandelLog("interop: vkCreateImageView FAILED res=%d", (int)res);
-        return false;
-    }
-    mandelLog("interop: vkCreateImageView OK view=%p", (void*)g_ctx.vkImageView);
-
-    // Create VkSampler
-    VkSamplerCreateInfo samplerInfo = {};
-    samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    samplerInfo.magFilter = VK_FILTER_LINEAR;
-    samplerInfo.minFilter = VK_FILTER_LINEAR;
-    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    samplerInfo.minLod = 0.0f;
-    samplerInfo.maxLod = 1.0f;
-    samplerInfo.mipLodBias = 0.0f;
-
-    res = vkCreateSampler(vkDevice, &samplerInfo, nullptr, &g_ctx.vkSampler);
-    if (res != VK_SUCCESS) {
-        std::cerr << "Vulkan ERROR (vkCreateSampler): " << res << std::endl;
-        mandelLog("interop: vkCreateSampler FAILED res=%d", (int)res);
-        return false;
-    }
-    mandelLog("interop: vkCreateSampler OK sampler=%p", (void*)g_ctx.vkSampler);
+    if (err != cudaSuccess) { std::cerr << "CUDA ERROR (cudaMemset fractal): " << cudaGetErrorString(err) << std::endl; unregisterVulkanImage(); return false; }
 
     return true;
 }
 
 void unregisterVulkanImage() {
-    VkDevice vkDevice = g_ctx.vkDevice;
-    mandelLog("interop: unregister device=%p image=%p mem=%p", (void*)vkDevice, (void*)g_ctx.vkImage, (void*)g_ctx.vkMem);
+    // Only CUDA-side state is dropped here. The VkImage, its memory, view and
+    // sampler belong to the renderer and outlive this import.
+    mandelLog("interop: unregister device=%p", (void*)g_ctx.vkDevice);
 
     if (g_ctx.surfObj) {
         cudaDestroySurfaceObject(g_ctx.surfObj);
@@ -955,33 +847,10 @@ void unregisterVulkanImage() {
         cudaFree(g_ctx.fractal.ptr);
         g_ctx.fractal = make_cudaPitchedPtr(nullptr, 0, 0, 0);
     }
-    if (g_ctx.vkSampler) {
-        vkDestroySampler(vkDevice, g_ctx.vkSampler, nullptr);
-        g_ctx.vkSampler = VK_NULL_HANDLE;
-    }
-    if (g_ctx.vkImageView) {
-        vkDestroyImageView(vkDevice, g_ctx.vkImageView, nullptr);
-        g_ctx.vkImageView = VK_NULL_HANDLE;
-    }
-    if (g_ctx.vkImage) {
-        vkDestroyImage(vkDevice, g_ctx.vkImage, nullptr);
-        g_ctx.vkImage = VK_NULL_HANDLE;
-    }
-    if (g_ctx.vkMem) {
-        vkFreeMemory(vkDevice, g_ctx.vkMem, nullptr);
-        g_ctx.vkMem = VK_NULL_HANDLE;
-    }
-}
-
-void* getVulkanImage() {
-    return static_cast<void*>(g_ctx.vkImage);
-}
-
-bool getVulkanImageSize(unsigned& w, unsigned& h) {
-    if (!g_ctx.vkImage || !g_ctx.dimTex.x || !g_ctx.dimTex.y) return false;
-    w = g_ctx.dimTex.x;
-    h = g_ctx.dimTex.y;
-    return true;
+    g_ctx.vkDevice = VK_NULL_HANDLE;
+    g_ctx.vkQueue = VK_NULL_HANDLE;
+    g_ctx.vkQueueFamily = 0;
+    g_ctx.dimTex = { 0, 0, 0 };
 }
 
 bool vulkanRenderBusy() {
@@ -992,14 +861,6 @@ bool vulkanRenderBusy() {
         return true;
     }
     return false;
-}
-
-void* getVulkanImageView() {
-    return static_cast<void*>(g_ctx.vkImageView);
-}
-
-void* getVulkanSampler() {
-    return static_cast<void*>(g_ctx.vkSampler);
 }
 
 bool dumpVulkanImageToPpm(const char* path) {

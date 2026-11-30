@@ -34,39 +34,46 @@ public:
     void unbind() override {
         if (!m_bound)
             return;
-        // The exportable image and its CUDA import live in g_ctx; drop them
-        // before the device disappears or another backend takes over.
-        unregisterVulkanImage();
-        m_width = 0;
-        m_height = 0;
+        // Drop the CUDA-side import before the device disappears or another
+        // backend takes over. The Vulkan image itself belongs to the renderer.
+        detachSurface();
         m_bound = false;
         m_device = VK_NULL_HANDLE;
         m_physicalDevice = VK_NULL_HANDLE;
         m_queue = VK_NULL_HANDLE;
     }
 
-    bool createSurface(unsigned& w, unsigned& h) override {
+    VkImageUsageFlags surfaceUsage() const override {
+        // CUDA writes through a surface object; Vulkan only samples.
+        return VK_IMAGE_USAGE_SAMPLED_BIT;
+    }
+
+    bool surfaceNeedsExternalMemory() const override { return true; }
+
+    bool attachSurface(const ComputeSurface& surface) override {
         if (m_device == VK_NULL_HANDLE || m_queue == VK_NULL_HANDLE)
             return false;
-        if (!registerVulkanImage(m_device, m_physicalDevice, m_queue,
-                                 m_queueFamily, w, h))
+        if (!surface.image || !surface.memory || surface.width == 0 || surface.height == 0)
             return false;
-        m_width = w;
-        m_height = h;
+        if (!registerVulkanImage(m_device, m_queue, m_queueFamily,
+                                 surface.image, surface.memory, surface.allocationSize,
+                                 surface.width, surface.height))
+            return false;
+        m_width = surface.width;
+        m_height = surface.height;
         return true;
     }
 
-    void destroySurface() override {
+    void detachSurface() override {
+        // The renderer waits for Vulkan, but a CUDA chunk may still be
+        // writing through the surface object; drain it before dropping the
+        // import.
+        if (m_width != 0)
+            waitIdle();
         unregisterVulkanImage();
         m_width = 0;
         m_height = 0;
     }
-
-    VkImage image() const override { return static_cast<VkImage>(getVulkanImage()); }
-    VkImageView imageView() const override {
-        return static_cast<VkImageView>(getVulkanImageView());
-    }
-    VkSampler sampler() const override { return static_cast<VkSampler>(getVulkanSampler()); }
 
     bool run(ComputeSet set, bool precise,
              const std::complex<double>& z0, const std::complex<double>& c0,

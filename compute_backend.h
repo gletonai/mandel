@@ -19,10 +19,23 @@ enum class ComputeSet {
     LogisticMap
 };
 
-// Common interface for the fractal computation backends. Both backends own
-// the VkImage that is presented by the Vulkan renderer: the CUDA backend
-// creates an exportable image and imports it into CUDA, the Vulkan backend
-// writes its own storage image from compute shaders.
+// A presented image borrowed from the renderer. Backends write into it but
+// never create, resize or destroy it.
+struct ComputeSurface {
+    VkImage image = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    unsigned width = 0;
+    unsigned height = 0;
+    // Non-null only when the renderer created an exportable allocation for
+    // the CUDA backend; the backend imports it and must not free it.
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkDeviceSize allocationSize = 0;
+};
+
+// Common interface for the fractal computation backends. The presented image
+// is owned by the renderer (see presented_image.h); a backend only declares
+// how that image must be created, attaches to it, and writes into it.
 class ComputeBackend {
 public:
     virtual ~ComputeBackend() = default;
@@ -44,13 +57,19 @@ public:
                       bool doubleSupported) = 0;
     virtual void unbind() = 0;
 
-    // Create (or replace) the presented image. On return w/h hold the actual
-    // size; the renderer samples image()/imageView()/sampler().
-    virtual bool createSurface(unsigned& w, unsigned& h) = 0;
-    virtual void destroySurface() = 0;
-    virtual VkImage image() const = 0;
-    virtual VkImageView imageView() const = 0;
-    virtual VkSampler sampler() const = 0;
+    // Usage flags the renderer must give the presented image.
+    virtual VkImageUsageFlags surfaceUsage() const = 0;
+    // True when the backend imports the image through external memory, so the
+    // renderer has to create an exportable allocation.
+    virtual bool surfaceNeedsExternalMemory() const = 0;
+
+    // Bind to the renderer-owned presented image and prepare per-surface GPU
+    // state. The image is in SHADER_READ_ONLY_OPTIMAL on entry. attachSurface
+    // must not destroy any of the Vulkan objects in `surface`.
+    virtual bool attachSurface(const ComputeSurface& surface) = 0;
+    // Drop per-surface GPU state. The image itself stays alive; the renderer
+    // destroys it once every backend has detached.
+    virtual void detachSurface() = 0;
 
     // Start one chunk. Returns false if the GPU is still busy with the
     // previous chunk (the caller retries later) or the request is invalid.

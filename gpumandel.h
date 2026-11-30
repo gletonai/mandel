@@ -7,14 +7,13 @@
 #include <complex>
 #include <cstdint>
 
-// Vulkan interop
-bool registerVulkanImage(void* device, void* physicalDevice, void* queue, uint32_t queueFamily, unsigned& w, unsigned& h);
+// Vulkan interop. The image and its exportable allocation are created and
+// owned by the renderer; CUDA only imports them (OPAQUE_FD) and keeps its own
+// import, surface object and work buffers.
+bool registerVulkanImage(void* device, void* queue, uint32_t queueFamily,
+                         void* image, void* memory, unsigned long long allocationSize,
+                         unsigned w, unsigned h);
 void unregisterVulkanImage();
-void* getVulkanImage();
-void* getVulkanImageView();
-void* getVulkanSampler();
-// Dimensions of the image shared with Vulkan (0,0 when not registered).
-bool getVulkanImageSize(unsigned& w, unsigned& h);
 // True while a previously launched (asynchronous) render is still running.
 bool vulkanRenderBusy();
 

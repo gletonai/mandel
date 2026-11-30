@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 # Project
-project(mandel VERSION 1.2.0 LANGUAGES CXX)
+project(mandel VERSION 1.2.1 LANGUAGES CXX)
 
 # C++17 for Qt6
 set(CMAKE_CXX_STANDARD 17)
@@ -146,6 +146,7 @@ set(SOURCES
     compute_backend.cpp
     backend_probe.cpp
     mandel_log.cpp
+    presented_image.cpp
 )
 
 # Header files
@@ -156,6 +157,7 @@ set(HEADERS
     compute_backend.h
     backend_probe.h
     mandel_log.h
+    presented_image.h
 )
 
 list(APPEND SOURCES renderer_vulkan.cpp)

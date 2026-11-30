@@ -209,19 +209,6 @@ public:
         if (m_df->vkAllocateDescriptorSets(m_device, &dsInfo, &m_descSet) != VK_SUCCESS)
             return false;
 
-        VkSamplerCreateInfo samplerInfo = {};
-        samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-        // The full-screen triangle samples the image 1:1, so nearest is
-        // sufficient and avoids requiring linear filtering for RGBA32F
-        // (optional in Vulkan).
-        samplerInfo.magFilter = VK_FILTER_NEAREST;
-        samplerInfo.minFilter = VK_FILTER_NEAREST;
-        samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-        if (m_df->vkCreateSampler(m_device, &samplerInfo, nullptr, &m_sampler) != VK_SUCCESS)
-            return false;
-
         for (int set = 0; set < 5; ++set) {
             for (int prec = 0; prec < 2; ++prec) {
                 if (prec == 1 && !m_double)
@@ -250,7 +237,7 @@ public:
         if (!m_df || m_device == VK_NULL_HANDLE)
             return;
         waitIdle();
-        destroySurface();
+        detachSurface();
 
         for (auto& row : m_iterPipe)
             for (auto& pipe : row)
@@ -260,10 +247,6 @@ public:
             destroyPipeline(m_paintHits[i]);
             destroyPipeline(m_clearPipe[i]);
             destroyPipeline(m_maxPipe[i]);
-        }
-        if (m_sampler) {
-            m_df->vkDestroySampler(m_device, m_sampler, nullptr);
-            m_sampler = VK_NULL_HANDLE;
         }
         if (m_descPool) {
             m_df->vkDestroyDescriptorPool(m_device, m_descPool, nullptr);
@@ -296,71 +279,49 @@ public:
         m_if = nullptr;
     }
 
-    bool createSurface(unsigned& w, unsigned& h) override {
+    VkImageUsageFlags surfaceUsage() const override {
+        return VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
+    }
+
+    bool surfaceNeedsExternalMemory() const override { return false; }
+
+    bool attachSurface(const ComputeSurface& surface) override {
         if (!m_device || !m_df)
             return false;
 
         waitIdle();
-        destroySurface();
+        detachSurface();
 
-        if (w == 0 || h == 0) {
-            w = 640;
-            h = 512;
-        }
-        m_width = w;
-        m_height = h;
-
-        VkImageCreateInfo info = {};
-        info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        info.imageType = VK_IMAGE_TYPE_2D;
-        info.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-        info.extent = { w, h, 1 };
-        info.mipLevels = 1;
-        info.arrayLayers = 1;
-        info.samples = VK_SAMPLE_COUNT_1_BIT;
-        info.tiling = VK_IMAGE_TILING_OPTIMAL;
-        info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
-        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        if (m_df->vkCreateImage(m_device, &info, nullptr, &m_image) != VK_SUCCESS) {
-            m_image = VK_NULL_HANDLE;
-            return false;
-        }
-
-        VkMemoryRequirements req = {};
-        m_df->vkGetImageMemoryRequirements(m_device, m_image, &req);
-        if (!allocate(req, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &m_imageMemory) ||
-            m_df->vkBindImageMemory(m_device, m_image, m_imageMemory, 0) != VK_SUCCESS)
+        if (!surface.image || !surface.view || surface.width == 0 || surface.height == 0)
             return false;
 
-        VkImageViewCreateInfo viewInfo = {};
-        viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        viewInfo.image = m_image;
-        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        viewInfo.format = VK_FORMAT_R32G32B32A32_SFLOAT;
-        viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        viewInfo.subresourceRange.levelCount = 1;
-        viewInfo.subresourceRange.layerCount = 1;
-        if (m_df->vkCreateImageView(m_device, &viewInfo, nullptr, &m_view) != VK_SUCCESS)
-            return false;
+        // Borrowed from the renderer, which already moved it to
+        // SHADER_READ_ONLY_OPTIMAL. Never destroy it here.
+        m_image = surface.image;
+        m_width = surface.width;
+        m_height = surface.height;
 
         // One state buffer sized for the widest (double) layout; both shader
         // variants index it consistently for their own stride.
-        const VkDeviceSize stateSize = VkDeviceSize(w) * h * sizeof(StateD);
+        const VkDeviceSize stateSize = VkDeviceSize(m_width) * m_height * sizeof(StateD);
         if (!createBuffer(stateSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                          &m_stateBuffer, &m_stateMemory))
+                          &m_stateBuffer, &m_stateMemory)) {
+            detachSurface();
             return false;
+        }
         if (!createBuffer(sizeof(uint32_t),
                           VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                           VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                          &m_maxBuffer, &m_maxMemory))
+                          &m_maxBuffer, &m_maxMemory)) {
+            detachSurface();
             return false;
+        }
 
         VkDescriptorBufferInfo stateInfo = { m_stateBuffer, 0, VK_WHOLE_SIZE };
         VkDescriptorImageInfo imageInfo = {};
-        imageInfo.sampler = m_sampler;
-        imageInfo.imageView = m_view;
+        imageInfo.sampler = VK_NULL_HANDLE;
+        imageInfo.imageView = surface.view;
         imageInfo.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
         VkDescriptorBufferInfo maxInfo = { m_maxBuffer, 0, VK_WHOLE_SIZE };
 
@@ -378,33 +339,16 @@ public:
         writes[2].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
         writes[2].pBufferInfo = &maxInfo;
         m_df->vkUpdateDescriptorSets(m_device, 3, writes, 0, nullptr);
-
-        // Leave the image in the sampled layout so the renderer can already
-        // present it (a first frame may arrive before the first compute run).
-        if (!transitionInitialLayout()) {
-            destroySurface();
-            return false;
-        }
         return true;
     }
 
-    void destroySurface() override {
+    void detachSurface() override {
         if (!m_df || m_device == VK_NULL_HANDLE)
             return;
         if (busy())
             waitIdle();
-        if (m_view) {
-            m_df->vkDestroyImageView(m_device, m_view, nullptr);
-            m_view = VK_NULL_HANDLE;
-        }
-        if (m_image) {
-            m_df->vkDestroyImage(m_device, m_image, nullptr);
-            m_image = VK_NULL_HANDLE;
-        }
-        if (m_imageMemory) {
-            m_df->vkFreeMemory(m_device, m_imageMemory, nullptr);
-            m_imageMemory = VK_NULL_HANDLE;
-        }
+        // The image, view and its memory belong to the renderer. Only the
+        // per-surface buffers are this backend's to destroy.
         if (m_stateBuffer) {
             m_df->vkDestroyBuffer(m_device, m_stateBuffer, nullptr);
             m_stateBuffer = VK_NULL_HANDLE;
@@ -421,15 +365,11 @@ public:
             m_df->vkFreeMemory(m_device, m_maxMemory, nullptr);
             m_maxMemory = VK_NULL_HANDLE;
         }
-        m_layoutReady = false;
+        m_image = VK_NULL_HANDLE;
         m_havePrevTiming = false;
         m_width = 0;
         m_height = 0;
     }
-
-    VkImage image() const override { return m_image; }
-    VkImageView imageView() const override { return m_view; }
-    VkSampler sampler() const override { return m_sampler; }
 
     bool run(ComputeSet set, bool precise,
              const std::complex<double>& z0, const std::complex<double>& c0,
@@ -655,38 +595,6 @@ private:
         return m_df->vkWaitForFences(m_device, 1, &fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
     }
 
-    bool transitionInitialLayout() {
-        if (m_df->vkResetCommandBuffer(m_cmd, 0) != VK_SUCCESS)
-            return false;
-        VkCommandBufferBeginInfo begin = {};
-        begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        if (m_df->vkBeginCommandBuffer(m_cmd, &begin) != VK_SUCCESS)
-            return false;
-
-        VkImageMemoryBarrier barrier = {};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = m_image;
-        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        barrier.subresourceRange.levelCount = 1;
-        barrier.subresourceRange.layerCount = 1;
-        barrier.srcAccessMask = 0;
-        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        m_df->vkCmdPipelineBarrier(m_cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0,
-                                   0, nullptr, 0, nullptr, 1, &barrier);
-        if (m_df->vkEndCommandBuffer(m_cmd) != VK_SUCCESS)
-            return false;
-        if (!submitAndWait())
-            return false;
-        m_layoutReady = true;
-        return true;
-    }
-
     void imageBarrier(VkImageLayout oldLayout, VkImageLayout newLayout,
                       VkPipelineStageFlags srcStage, VkAccessFlags srcAccess,
                       VkPipelineStageFlags dstStage, VkAccessFlags dstAccess) {
@@ -741,15 +649,13 @@ private:
                           VK_ACCESS_TRANSFER_WRITE_BIT,
                       VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT |
                           VK_ACCESS_TRANSFER_WRITE_BIT);
-        imageBarrier(m_layoutReady ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-                                   : VK_IMAGE_LAYOUT_UNDEFINED,
+        // The renderer leaves the image in SHADER_READ_ONLY_OPTIMAL at rest.
+        imageBarrier(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                      VK_IMAGE_LAYOUT_GENERAL,
-                     m_layoutReady ? VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
-                                   : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-                     m_layoutReady ? VK_ACCESS_SHADER_READ_BIT : 0,
+                     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                     VK_ACCESS_SHADER_READ_BIT,
                      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                      VK_ACCESS_SHADER_WRITE_BIT);
-        m_layoutReady = true;
 
         if (m_queryPool) {
             m_df->vkCmdResetQueryPool(m_cmd, m_queryPool, 0, 2);
@@ -909,10 +815,8 @@ private:
     VkDescriptorPool m_descPool = VK_NULL_HANDLE;
     VkDescriptorSet m_descSet = VK_NULL_HANDLE;
 
+    // Borrowed from the renderer; never destroyed here.
     VkImage m_image = VK_NULL_HANDLE;
-    VkDeviceMemory m_imageMemory = VK_NULL_HANDLE;
-    VkImageView m_view = VK_NULL_HANDLE;
-    VkSampler m_sampler = VK_NULL_HANDLE;
     VkBuffer m_stateBuffer = VK_NULL_HANDLE;
     VkDeviceMemory m_stateMemory = VK_NULL_HANDLE;
     VkBuffer m_maxBuffer = VK_NULL_HANDLE;
@@ -920,7 +824,6 @@ private:
 
     unsigned m_width = 0;
     unsigned m_height = 0;
-    bool m_layoutReady = false;
 
     VkPipeline m_iterPipe[5][2] = {};
     VkPipeline m_paintIter[2] = {};

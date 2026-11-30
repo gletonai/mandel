@@ -4,6 +4,7 @@
 #include "backend_probe.h"
 #include "compute_backend.h"
 #include "mandel_log.h"
+#include "presented_image.h"
 #if defined(MANDEL_HAVE_CUDA)
 #include "gpumandel.h"
 #endif
@@ -47,10 +48,8 @@ public:
     VkPipelineLayout pipelineLayout() const { return m_pipelineLayout; }
     VkDescriptorSetLayout descriptorSetLayout() const { return m_descSetLayout; }
     VkDescriptorSet descriptorSet() const { return m_descSet; }
-    VkSampler sampler() const { return m_sampler; }
-
-    void setImageView(VkImageView view) { m_imageView = view; }
-    void setSampler(VkSampler sampler) { m_sampler = sampler; }
+    VkImageView imageView() const { return m_surface.view(); }
+    VkSampler sampler() const { return m_surface.sampler(); }
 
     // Complete a deferred image reallocation once the GPU is idle.
     bool finishPendingInterop();
@@ -62,7 +61,7 @@ public:
     bool computeSupportsDouble() const;
     bool computeBusy() const;
     bool surfaceSize(unsigned& width, unsigned& height) const;
-    bool surfaceReady() const { return m_imageView != VK_NULL_HANDLE; }
+    bool surfaceReady() const { return m_surface.valid(); }
 
     // HUD overlay, independent of the CUDA render.
     void setHudImage(const unsigned char* rgba, int width, int height, int pitch);
@@ -77,16 +76,13 @@ private:
     VkDescriptorPool m_descPool = VK_NULL_HANDLE;
     VkDescriptorSet m_descSet = VK_NULL_HANDLE;
     VkDescriptorSet m_hudDescSet = VK_NULL_HANDLE;
-    VkImageView m_imageView = VK_NULL_HANDLE;
-    VkSampler m_sampler = VK_NULL_HANDLE;
+    // The presented image is a presentation resource and therefore owned
+    // here. Compute backends only borrow it through attachSurface().
+    PresentedImage m_surface;
     VkShaderModule m_vertShader = VK_NULL_HANDLE;
     VkShaderModule m_fragShader = VK_NULL_HANDLE;
     VkShaderModule m_hudFragShader = VK_NULL_HANDLE;
-    VkImage m_image = VK_NULL_HANDLE;
-    bool m_layoutInitialized = false;
     bool m_pendingInterop = false;
-    unsigned m_imageWidth = 0;
-    unsigned m_imageHeight = 0;
 
     // HUD overlay state.
     VkImage m_hudImage = VK_NULL_HANDLE;
@@ -262,19 +258,14 @@ bool VulkanRendererImpl::registerComputeSurface() {
     funcs()->vkDeviceWaitIdle(dev);
     destroyDescriptorPool();
     if (m_backend)
-        m_backend->destroySurface();
-    m_image = VK_NULL_HANDLE;
-    m_imageView = VK_NULL_HANDLE;
-    m_sampler = VK_NULL_HANDLE;
-    m_layoutInitialized = false;
-    m_imageWidth = 0;
-    m_imageHeight = 0;
+        m_backend->detachSurface();
+    m_surface.destroy();
 
     QSize sz = m_window->swapChainImageSize();
-    const unsigned defaultW = sz.width() > 0 ? static_cast<unsigned>(sz.width()) : 640;
-    const unsigned defaultH = sz.height() > 0 ? static_cast<unsigned>(sz.height()) : 512;
+    const unsigned width = sz.width() > 0 ? static_cast<unsigned>(sz.width()) : 640;
+    const unsigned height = sz.height() > 0 ? static_cast<unsigned>(sz.height()) : 512;
 
-    auto tryBackend = [&](ComputeApi api, unsigned& w, unsigned& h) {
+    auto tryBackend = [&](ComputeApi api) {
         if (!m_backend || m_backend->api() != api) {
             if (m_backend) {
                 m_backend->unbind();
@@ -283,15 +274,31 @@ bool VulkanRendererImpl::registerComputeSurface() {
             if (!createBackend(api))
                 return false;
         }
-        w = defaultW;
-        h = defaultH;
-        return m_backend->createSurface(w, h) && m_backend->imageView() != VK_NULL_HANDLE;
+
+        // The renderer creates the image; the backend only states what it
+        // needs from it.
+        PresentedImageSpec spec;
+        spec.width = width;
+        spec.height = height;
+        spec.usage = m_backend->surfaceUsage();
+        spec.exportable = m_backend->surfaceNeedsExternalMemory();
+        if (!m_surface.create(dev, m_window->physicalDevice(), funcs(),
+                              m_window->vulkanInstance()->functions(),
+                              m_window->graphicsQueue(),
+                              m_window->graphicsQueueFamilyIndex(), spec))
+            return false;
+
+        if (!m_backend->attachSurface(m_surface.surface())) {
+            m_surface.destroy();
+            return false;
+        }
+        return true;
     };
 
-    unsigned w = defaultW;
-    unsigned h = defaultH;
-    bool ok = tryBackend(m_api, w, h);
+    bool ok = tryBackend(m_api);
     if (!ok) {
+        // The chosen backend could not take the surface (e.g. the CUDA import
+        // is unavailable); fall back to the other one.
         const ComputeApi other = (m_api == ComputeApi::Cuda) ? ComputeApi::Vulkan
                                                              : ComputeApi::Cuda;
         if (m_backend) {
@@ -300,27 +307,19 @@ bool VulkanRendererImpl::registerComputeSurface() {
         }
         m_api = other;
         mandelLog("vulkan: backend failed, falling back to %d", static_cast<int>(other));
-        ok = tryBackend(other, w, h);
+        ok = tryBackend(other);
     }
     if (!ok) {
-        std::cerr << "Vulkan ERROR: no compute backend could create the image" << std::endl;
+        std::cerr << "Vulkan ERROR: no compute backend could attach the image" << std::endl;
         mandelLog("vulkan: all compute backends failed");
         return false;
     }
 
-    m_image = m_backend->image();
-    m_imageView = m_backend->imageView();
-    m_sampler = m_backend->sampler();
-    m_imageWidth = w;
-    m_imageHeight = h;
-    // The Vulkan backend manages the image layout itself and leaves the image
-    // in SHADER_READ_ONLY_OPTIMAL; the CUDA path needs the one-time
-    // UNDEFINED -> SHADER_READ_ONLY transition below.
-    m_layoutInitialized = (m_backend->api() == ComputeApi::Vulkan);
-    std::cerr << "Compute backend: " << m_backend->name() << " image " << w << "x" << h
-              << std::endl;
+    std::cerr << "Compute backend: " << m_backend->name() << " image "
+              << m_surface.extent().width << "x" << m_surface.extent().height << std::endl;
     mandelLog("vulkan: backend=%s image=%p view=%p sampler=%p size=%ux%u",
-              m_backend->name(), (void*)m_image, (void*)m_imageView, (void*)m_sampler, w, h);
+              m_backend->name(), (void*)m_surface.image(), (void*)m_surface.view(),
+              (void*)m_surface.sampler(), m_surface.extent().width, m_surface.extent().height);
 
     createDescriptorPool();
     createDescriptorSet();
@@ -342,10 +341,7 @@ bool VulkanRendererImpl::selectComputeApi(ComputeApi api) {
         m_backend->unbind();
         m_backend.reset();
     }
-    m_image = VK_NULL_HANDLE;
-    m_imageView = VK_NULL_HANDLE;
-    m_sampler = VK_NULL_HANDLE;
-    m_layoutInitialized = false;
+    m_surface.destroy();
     m_api = api;
 
     if (registerComputeSurface() && m_backend && m_backend->api() == api) {
@@ -378,10 +374,10 @@ bool VulkanRendererImpl::computeBusy() const {
 }
 
 bool VulkanRendererImpl::surfaceSize(unsigned& width, unsigned& height) const {
-    if (!m_imageView)
+    if (!m_surface.valid())
         return false;
-    width = m_imageWidth;
-    height = m_imageHeight;
+    width = m_surface.extent().width;
+    height = m_surface.extent().height;
     return true;
 }
 
@@ -395,14 +391,12 @@ void VulkanRendererImpl::releaseResources() {
     // Descriptors reference the image view; drop them before the backend.
     destroyDescriptorResources();
     destroyHudTexture();
-    // Release the compute backend and its image before the device goes away.
+    // Detach the compute backend first, then destroy the image it borrowed.
     if (m_backend) {
         m_backend->unbind();
         m_backend.reset();
     }
-    m_image = VK_NULL_HANDLE;
-    m_imageView = VK_NULL_HANDLE;
-    m_sampler = VK_NULL_HANDLE;
+    m_surface.destroy();
 
     VkDevice dev = m_window->device();
     if (m_vertShader) {
@@ -482,11 +476,11 @@ void VulkanRendererImpl::createDescriptorSet() {
     m_descSet = sets[0];
     m_hudDescSet = sets[1];
 
-    if (m_imageView && m_sampler) {
+    if (m_surface.valid()) {
         VkDescriptorImageInfo imgInfo = {};
-        imgInfo.imageView = m_imageView;
+        imgInfo.imageView = m_surface.view();
         imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        imgInfo.sampler = m_sampler;
+        imgInfo.sampler = m_surface.sampler();
 
         VkWriteDescriptorSet write = {};
         write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -877,26 +871,8 @@ void VulkanRendererImpl::startNextFrame() {
     if (!frameLogged) {
         frameLogged = true;
         mandelLog("vulkan: first frame pipeline=%p desc=%p view=%p image=%p",
-                  (void*)m_pipeline, (void*)m_descSet, (void*)m_imageView, (void*)m_image);
-    }
-
-    // Update descriptor set if image view changed
-    if (m_descSet && m_imageView && m_sampler) {
-        VkDevice dev = m_window->device();
-        VkDescriptorImageInfo imgInfo = {};
-        imgInfo.imageView = m_imageView;
-        imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        imgInfo.sampler = m_sampler;
-
-        VkWriteDescriptorSet write = {};
-        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        write.dstSet = m_descSet;
-        write.dstBinding = 0;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        write.descriptorCount = 1;
-        write.pImageInfo = &imgInfo;
-
-        funcs()->vkUpdateDescriptorSets(dev, 1, &write, 0, nullptr);
+                  (void*)m_pipeline, (void*)m_descSet, (void*)m_surface.view(),
+                  (void*)m_surface.image());
     }
 
     VkCommandBuffer cmd = m_window->currentCommandBuffer();
@@ -956,32 +932,13 @@ void VulkanRendererImpl::startNextFrame() {
         m_hudLayoutReady = true;
     }
 
-    // The image was created in UNDEFINED layout; move it to the layout the
-    // descriptor declares before the first sample.
-    if (m_image != VK_NULL_HANDLE && !m_layoutInitialized) {
-        VkImageMemoryBarrier barrier = {};
-        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = m_image;
-        barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        barrier.subresourceRange.levelCount = 1;
-        barrier.subresourceRange.layerCount = 1;
-        barrier.srcAccessMask = 0;
-        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-        df->vkCmdPipelineBarrier(cmd,
-            VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-            0, 0, nullptr, 0, nullptr, 1, &barrier);
-        m_layoutInitialized = true;
-    }
+    // PresentedImage keeps the image in SHADER_READ_ONLY_OPTIMAL at rest, so
+    // no per-frame layout transition is needed here.
 
     df->vkCmdBeginRenderPass(cmd, &rpBegin, VK_SUBPASS_CONTENTS_INLINE);
 
     // Bind pipeline and draw full-screen triangle
-    if (m_pipeline && m_descSet && m_imageView) {
+    if (m_pipeline && m_descSet && m_surface.valid()) {
         df->vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
 
         VkViewport viewport = {};
@@ -1152,12 +1109,12 @@ QWidget* VulkanRenderer::widget() {
 
 void* VulkanRenderer::getVulkanImageView() const {
     VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
-    return (impl && impl->backend()) ? impl->backend()->imageView() : nullptr;
+    return impl ? impl->imageView() : nullptr;
 }
 
 void* VulkanRenderer::getVulkanSampler() const {
     VulkanRendererImpl* impl = m_window ? m_window->rendererImpl() : nullptr;
-    return (impl && impl->backend()) ? impl->backend()->sampler() : nullptr;
+    return impl ? impl->sampler() : nullptr;
 }
 
 bool VulkanRenderer::isReady() const {
