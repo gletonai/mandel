@@ -17,9 +17,23 @@ public slots:
 public:
 	window();
 	virtual ~window();
-	
+
 protected:
+	virtual void keyPressEvent(QKeyEvent*);
 	virtual void keyReleaseEvent(QKeyEvent*);
+
+private:
+	QAction* m_quitAction = nullptr;
+	QAction* m_floatAction = nullptr;
+	QAction* m_doubleAction = nullptr;
+	QAction* m_hudAction = nullptr;
+	QAction* m_mandelbrotAction = nullptr;
+	QAction* m_juliaAction = nullptr;
+	QAction* m_buddhaAction = nullptr;
+	QAction* m_antiBuddhaAction = nullptr;
+	QAction* m_logisticAction = nullptr;
+	QAction* m_resetAction = nullptr;
+	QAction* m_fullScreenAction = nullptr;
 };
 
 #endif // window_H
