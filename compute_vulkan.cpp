@@ -734,17 +734,16 @@ private:
             case ComputeSet::AntiBuddhabrot: {
                 p.c0x = R(c0.real()) - shiftX;
                 p.c0y = R(c0.imag()) - shiftY;
+                p.z0x = R(z0.real());
+                p.z0y = R(z0.imag());
 
-                const R viewMaxX = p.c0x + rw * d;
-                const R viewMaxY = p.c0y + rh * d;
-                const R cx = (p.c0x + viewMaxX) / R(2.0);
-                const R cy = (p.c0y + viewMaxY) / R(2.0);
-                const R rx = viewMaxX - p.c0x;
-                const R ry = viewMaxY - p.c0y;
-                p.minX = cx - rx * R(1.5);
-                p.maxX = cx + rx * R(1.5);
-                p.minY = cy - ry * R(1.5);
-                p.maxY = cy + ry * R(1.5);
+                // Sample starting points from exactly the visible rectangle:
+                // every orbit starts in frame instead of wasting most samples
+                // on a halo whose contribution shifts with the view.
+                p.minX = p.c0x;
+                p.maxX = p.c0x + rw * d;
+                p.minY = p.c0y;
+                p.maxY = p.c0y + rh * d;
                 p.samples = (set == ComputeSet::Buddhabrot) ? 2048u : 4096u;
 
                 if (begIter == 0) {

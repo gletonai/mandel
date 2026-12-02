@@ -77,8 +77,8 @@ void randomOrbit(uint tid) {
         REAL cr = pc.minX + (pc.maxX - pc.minX) * REAL(nextUniform(rng));
         REAL ci = pc.minY + (pc.maxY - pc.minY) * REAL(nextUniform(rng));
 
-        REAL zx = REAL(0.0);
-        REAL zy = REAL(0.0);
+        REAL zx = pc.z0x;
+        REAL zy = pc.z0y;
         uint it = 0u;
         for (; it < pc.N; ++it) {
             if (escaped(zx, zy)) break;
@@ -98,13 +98,17 @@ void randomOrbit(uint tid) {
 #endif
         if (!accumulate) continue;
 
-        zx = REAL(0.0);
-        zy = REAL(0.0);
+        // Start from the z0 parameter. That first point is identical for every
+        // orbit and carries no image information, so it is never plotted.
+        zx = pc.z0x;
+        zy = pc.z0y;
         for (uint i = 0u; i < limit; ++i) {
-            int px = int((zx - pc.c0x) / pc.d);
-            int py = int((zy - pc.c0y) / pc.d);
-            if (px >= 0 && px < int(pc.w) && py >= 0 && py < int(pc.h))
-                atomicAdd(points[uint(py) * pc.w + uint(px)].hits, 1u);
+            if (i > 0u) {
+                int px = int((zx - pc.c0x) / pc.d);
+                int py = int((zy - pc.c0y) / pc.d);
+                if (px >= 0 && px < int(pc.w) && py >= 0 && py < int(pc.h))
+                    atomicAdd(points[uint(py) * pc.w + uint(px)].hits, 1u);
+            }
             REAL t = zx * zx - zy * zy + cr;
             zy = REAL(2.0) * zx * zy + ci;
             zx = t;

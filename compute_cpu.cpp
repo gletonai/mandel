@@ -57,7 +57,7 @@ struct Geometry {
     double z0y = 0.0;
     double z0gx = 0.0;
     double z0gy = 0.0;
-    // Expanded sampling region for the Buddhabrot sets.
+    // Sampling region for the Buddhabrot sets: the visible rectangle.
     double minX = 0.0;
     double maxX = 0.0;
     double minY = 0.0;
@@ -79,10 +79,10 @@ Geometry makeGeometry(unsigned w, unsigned h, const std::complex<double>& z0,
     g.z0y = z0.imag();
     g.z0gx = z0.real() - shiftX;
     g.z0gy = z0.imag() - shiftY;
-    g.minX = c0.real() - 1.5 * double(w) * d;
-    g.maxX = c0.real() + 1.5 * double(w) * d;
-    g.minY = c0.imag() - 1.5 * double(h) * d;
-    g.maxY = c0.imag() + 1.5 * double(h) * d;
+    g.minX = g.c0x;
+    g.maxX = g.c0x + double(w) * d;
+    g.minY = g.c0y;
+    g.maxY = g.c0y + double(h) * d;
     return g;
 }
 
@@ -444,8 +444,8 @@ private:
             const double ci =
                 g.minY + (g.maxY - g.minY) * nextUniform(rng);
 
-            double zx = 0.0;
-            double zy = 0.0;
+            double zx = g.z0x;
+            double zy = g.z0y;
             unsigned it = 0;
             for (; it < end; ++it) {
                 if (zx * zx + zy * zy > 4.0)
@@ -467,8 +467,8 @@ private:
             if (!accumulate)
                 continue;
 
-            zx = 0.0;
-            zy = 0.0;
+            zx = g.z0x;
+            zy = g.z0y;
             for (unsigned i = 0; i < limit; ++i) {
                 if (i > 0) {
                     const int px = static_cast<int>((zx - g.c0x) / g.d);

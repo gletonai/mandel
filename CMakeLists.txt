@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 # Project
-project(mandel VERSION 1.3.0 LANGUAGES CXX)
+project(mandel VERSION 1.3.1 LANGUAGES CXX)
 
 # C++17 for Qt6
 set(CMAKE_CXX_STANDARD 17)

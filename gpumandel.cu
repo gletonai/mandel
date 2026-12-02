@@ -163,7 +163,7 @@ __global__ void initRandomKernel(curandState* states, unsigned int seed, unsigne
 
 template<class T>
 __global__ void buddhaRandomKernel(cudaPitchedPtr mandel, curandState* states, unsigned int stateCount,
-                                   const thrust::complex<T> c0, const T d, const unsigned N,
+                                   const thrust::complex<T> c0, const thrust::complex<T> z0, const T d, const unsigned N,
                                    T minX, T maxX, T minY, T maxY, unsigned int samplesPerThread) {
     const unsigned int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= stateCount) return;
@@ -176,8 +176,9 @@ __global__ void buddhaRandomKernel(cudaPitchedPtr mandel, curandState* states, u
         T ci = minY + (maxY - minY) * curand_uniform(&localState);
         thrust::complex<T> c(cr, ci);
 
-        // Trace orbit starting from z0 = 0
-        thrust::complex<T> z(0, 0);
+        // Trace orbit starting from the z0 parameter. Each orbit contributes
+        // that same first point, so it is never plotted.
+        thrust::complex<T> z = z0;
         unsigned int iter = 0;
 
         // First pass: determine if point escapes and when
@@ -189,16 +190,18 @@ __global__ void buddhaRandomKernel(cudaPitchedPtr mandel, curandState* states, u
         // Only accumulate if point escapes (Buddhabrot)
         if (iter < N && iter > 0) {
             // Second pass: accumulate orbit
-            z = thrust::complex<T>(0, 0);
+            z = z0;
             for (unsigned int i = 0; i < iter; ++i) {
-                // Map z to pixel coordinates
-                int px = static_cast<int>((z.real() - c0.real()) / d);
-                int py = static_cast<int>((z.imag() - c0.imag()) / d);
+                if (i > 0) {
+                    // Map z to pixel coordinates
+                    int px = static_cast<int>((z.real() - c0.real()) / d);
+                    int py = static_cast<int>((z.imag() - c0.imag()) / d);
 
-                // Check bounds and accumulate hit
-                if (px >= 0 && px < (int)mandel.xsize && py >= 0 && py < (int)mandel.ysize) {
-                    MandelPoint<T>* pt = getPoint<T>(mandel, px, py);
-                    atomicAdd(&(pt->hits), 1);
+                    // Check bounds and accumulate hit
+                    if (px >= 0 && px < (int)mandel.xsize && py >= 0 && py < (int)mandel.ysize) {
+                        MandelPoint<T>* pt = getPoint<T>(mandel, px, py);
+                        atomicAdd(&(pt->hits), 1);
+                    }
                 }
 
                 z = z * z + c;
@@ -211,7 +214,7 @@ __global__ void buddhaRandomKernel(cudaPitchedPtr mandel, curandState* states, u
 
 template<class T>
 __global__ void antiBuddhaRandomKernel(cudaPitchedPtr mandel, curandState* states, unsigned int stateCount,
-                                       const thrust::complex<T> c0, const T d, const unsigned N,
+                                       const thrust::complex<T> c0, const thrust::complex<T> z0, const T d, const unsigned N,
                                        T minX, T maxX, T minY, T maxY, unsigned int samplesPerThread) {
     const unsigned int idx = blockIdx.x * blockDim.x + threadIdx.x;
     if (idx >= stateCount) return;
@@ -224,8 +227,9 @@ __global__ void antiBuddhaRandomKernel(cudaPitchedPtr mandel, curandState* state
         T ci = minY + (maxY - minY) * curand_uniform(&localState);
         thrust::complex<T> c(cr, ci);
 
-        // Trace orbit starting from z0 = 0
-        thrust::complex<T> z(0, 0);
+        // Trace orbit starting from the z0 parameter. Each orbit contributes
+        // that same first point, so it is never plotted.
+        thrust::complex<T> z = z0;
         unsigned int iter = 0;
 
         // First pass: determine if point escapes
@@ -237,16 +241,18 @@ __global__ void antiBuddhaRandomKernel(cudaPitchedPtr mandel, curandState* state
         // Only accumulate if point DOESN'T escape (Anti-Buddhabrot)
         if (iter >= N) {
             // Second pass: accumulate full orbit
-            z = thrust::complex<T>(0, 0);
+            z = z0;
             for (unsigned int i = 0; i < N; ++i) {
-                // Map z to pixel coordinates
-                int px = static_cast<int>((z.real() - c0.real()) / d);
-                int py = static_cast<int>((z.imag() - c0.imag()) / d);
+                if (i > 0) {
+                    // Map z to pixel coordinates
+                    int px = static_cast<int>((z.real() - c0.real()) / d);
+                    int py = static_cast<int>((z.imag() - c0.imag()) / d);
 
-                // Check bounds and accumulate hit
-                if (px >= 0 && px < (int)mandel.xsize && py >= 0 && py < (int)mandel.ysize) {
-                    MandelPoint<T>* pt = getPoint<T>(mandel, px, py);
-                    atomicAdd(&(pt->hits), 1);
+                    // Check bounds and accumulate hit
+                    if (px >= 0 && px < (int)mandel.xsize && py >= 0 && py < (int)mandel.ysize) {
+                        MandelPoint<T>* pt = getPoint<T>(mandel, px, py);
+                        atomicAdd(&(pt->hits), 1);
+                    }
                 }
 
                 z = z * z + c;
@@ -501,21 +507,13 @@ bool runBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::com
             }
         }
 
-        // Hybrid sampling: view region expanded by 2x to catch orbits passing through
-        // This ensures we sample c values whose orbits go through the visible area
-        T viewMinX = _c0.real();
-        T viewMaxX = _c0.real() + w * d;
-        T viewMinY = _c0.imag();
-        T viewMaxY = _c0.imag() + h * d;
-        T cx = (viewMinX + viewMaxX) / T(2);
-        T cy = (viewMinY + viewMaxY) / T(2);
-        T rx = (viewMaxX - viewMinX);
-        T ry = (viewMaxY - viewMinY);
-        // Expand by 3x to catch orbits that pass through view
-        T minX = cx - rx * T(1.5);
-        T maxX = cx + rx * T(1.5);
-        T minY = cy - ry * T(1.5);
-        T maxY = cy + ry * T(1.5);
+        // Sample starting points from exactly the visible rectangle: every
+        // orbit starts in frame instead of wasting most samples on a halo
+        // whose contribution shifts with the view.
+        T minX = _c0.real();
+        T maxX = _c0.real() + w * d;
+        T minY = _c0.imag();
+        T maxY = _c0.imag() + h * d;
 
         // High sample count for density
         unsigned int samplesPerThread = 2048;
@@ -524,7 +522,7 @@ bool runBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::com
 
         buddhaRandomKernel<T><<<dim3((numThreads + 255) / 256), 256>>>(
             g_ctx.fractal, g_ctx.randStates, g_ctx.randStateCount,
-            _c0, d, N, minX, maxX, minY, maxY, samplesPerThread);
+            _c0, _z0, d, N, minX, maxX, minY, maxY, samplesPerThread);
         CHECK_KERNEL_LAUNCH();
 
         // Find max hit count for normalization
@@ -567,20 +565,12 @@ bool runAntiBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std:
             }
         }
 
-        // For Anti-Buddha: sample from view region expanded by 2x
-        // Need dense sampling since Mandelbrot set has measure zero
-        T viewMinX = _c0.real();
-        T viewMaxX = _c0.real() + w * d;
-        T viewMinY = _c0.imag();
-        T viewMaxY = _c0.imag() + h * d;
-        T cx = (viewMinX + viewMaxX) / T(2);
-        T cy = (viewMinY + viewMaxY) / T(2);
-        T rx = (viewMaxX - viewMinX);
-        T ry = (viewMaxY - viewMinY);
-        T minX = cx - rx * T(1.5);
-        T maxX = cx + rx * T(1.5);
-        T minY = cy - ry * T(1.5);
-        T maxY = cy + ry * T(1.5);
+        // For Anti-Buddha: sample from exactly the visible rectangle. Dense
+        // sampling is still needed because the bounded set has measure zero.
+        T minX = _c0.real();
+        T maxX = _c0.real() + w * d;
+        T minY = _c0.imag();
+        T maxY = _c0.imag() + h * d;
 
         // Much higher sample count for Anti-Buddha (rare to hit non-escaping points)
         unsigned int samplesPerThread = 4096;
@@ -589,7 +579,7 @@ bool runAntiBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std:
 
         antiBuddhaRandomKernel<T><<<dim3((numThreads + 255) / 256), 256>>>(
             g_ctx.fractal, g_ctx.randStates, g_ctx.randStateCount,
-            _c0, d, N, minX, maxX, minY, maxY, samplesPerThread);
+            _c0, _z0, d, N, minX, maxX, minY, maxY, samplesPerThread);
         CHECK_KERNEL_LAUNCH();
 
         // Find max hit count for normalization
