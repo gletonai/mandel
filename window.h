@@ -30,6 +30,7 @@ private:
 	QAction* m_doubleAction = nullptr;
 	QAction* m_cudaAction = nullptr;
 	QAction* m_vulkanAction = nullptr;
+	QAction* m_cpuAction = nullptr;
 	QAction* m_hudAction = nullptr;
 	QAction* m_mandelbrotAction = nullptr;
 	QAction* m_juliaAction = nullptr;

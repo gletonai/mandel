@@ -217,10 +217,17 @@ bool VulkanRendererImpl::finishPendingInterop() {
 
 bool VulkanRendererImpl::createBackend(ComputeApi api) {
     std::unique_ptr<ComputeBackend> backend;
-    if (api == ComputeApi::Cuda)
-        backend = createCudaComputeBackend();
-    else
-        backend = createVulkanComputeBackend();
+    switch (api) {
+        case ComputeApi::Cuda:
+            backend = createCudaComputeBackend();
+            break;
+        case ComputeApi::Vulkan:
+            backend = createVulkanComputeBackend();
+            break;
+        case ComputeApi::Cpu:
+            backend = createCpuComputeBackend();
+            break;
+    }
     if (!backend || !backend->supported())
         return false;
 
@@ -229,7 +236,9 @@ bool VulkanRendererImpl::createBackend(ComputeApi api) {
         return false;
 
     const BackendProbe& probe = probeComputeBackends();
-    const bool doubleSupported = (api == ComputeApi::Cuda) ? true : probe.vulkanDoubleSupported;
+    // CPU and CUDA always run FP64; Vulkan depends on the selected device.
+    const bool doubleSupported =
+        (api == ComputeApi::Vulkan) ? probe.vulkanDoubleSupported : true;
     if (!backend->bind(dev, m_window->physicalDevice(), m_window->graphicsQueue(),
                        m_window->graphicsQueueFamilyIndex(),
                        m_window->vulkanInstance()->deviceFunctions(dev),
@@ -298,16 +307,26 @@ bool VulkanRendererImpl::registerComputeSurface() {
     bool ok = tryBackend(m_api);
     if (!ok) {
         // The chosen backend could not take the surface (e.g. the CUDA import
-        // is unavailable); fall back to the other one.
-        const ComputeApi other = (m_api == ComputeApi::Cuda) ? ComputeApi::Vulkan
-                                                             : ComputeApi::Cuda;
-        if (m_backend) {
-            m_backend->unbind();
-            m_backend.reset();
+        // is unavailable); try the other compiled backends, CPU last.
+        const ComputeApi requested = m_api;
+        const ComputeApi candidates[] = {
+            ComputeApi::Cuda, ComputeApi::Vulkan, ComputeApi::Cpu
+        };
+        for (ComputeApi candidate : candidates) {
+            if (candidate == requested)
+                continue;
+            if (m_backend) {
+                m_backend->unbind();
+                m_backend.reset();
+            }
+            m_api = candidate;
+            mandelLog("vulkan: backend failed, falling back to %d",
+                      static_cast<int>(candidate));
+            if (tryBackend(candidate)) {
+                ok = true;
+                break;
+            }
         }
-        m_api = other;
-        mandelLog("vulkan: backend failed, falling back to %d", static_cast<int>(other));
-        ok = tryBackend(other);
     }
     if (!ok) {
         std::cerr << "Vulkan ERROR: no compute backend could attach the image" << std::endl;
@@ -364,7 +383,7 @@ bool VulkanRendererImpl::selectComputeApi(ComputeApi api) {
 bool VulkanRendererImpl::computeSupportsDouble() const {
     if (m_backend)
         return m_backend->supportsDouble();
-    if (m_api == ComputeApi::Cuda)
+    if (m_api == ComputeApi::Cuda || m_api == ComputeApi::Cpu)
         return true;
     return probeComputeBackends().vulkanDoubleSupported;
 }

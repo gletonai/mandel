@@ -31,7 +31,7 @@ GLWidget::GLWidget(QWidget *parent, Qt::WindowFlags f)
     , m_c0(0.0, 0.0)
     , m_zoom(5.0)
     , m_maxZoom(5.0)
-    , m_preceise(true)
+    , m_preceise(false)
     , m_frameTime(0.0f)
     , m_showHud(true)
     , m_initialized(false)
@@ -138,6 +138,10 @@ void GLWidget::useCudaBackend() {
 
 void GLWidget::useVulkanBackend() {
     selectBackend(ComputeApi::Vulkan);
+}
+
+void GLWidget::useCpuBackend() {
+    selectBackend(ComputeApi::Cpu);
 }
 
 void GLWidget::selectBackend(ComputeApi api) {

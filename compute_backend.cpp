@@ -10,6 +10,10 @@ std::unique_ptr<ComputeBackend> makeVulkanComputeBackend();
 std::unique_ptr<ComputeBackend> makeCudaComputeBackend();
 #endif
 
+#if defined(MANDEL_HAVE_OPENMP)
+std::unique_ptr<ComputeBackend> makeCpuComputeBackend();
+#endif
+
 std::unique_ptr<ComputeBackend> createCudaComputeBackend() {
 #if defined(MANDEL_HAVE_CUDA)
     return makeCudaComputeBackend();
@@ -26,12 +30,23 @@ std::unique_ptr<ComputeBackend> createVulkanComputeBackend() {
 #endif
 }
 
+std::unique_ptr<ComputeBackend> createCpuComputeBackend() {
+#if defined(MANDEL_HAVE_OPENMP)
+    return makeCpuComputeBackend();
+#else
+    return nullptr;
+#endif
+}
+
 int computeBackendCount() {
     int count = 0;
 #if defined(MANDEL_HAVE_CUDA)
     ++count;
 #endif
 #if defined(MANDEL_HAVE_VULKAN_COMPUTE)
+    ++count;
+#endif
+#if defined(MANDEL_HAVE_OPENMP)
     ++count;
 #endif
     return count;

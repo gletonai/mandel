@@ -274,11 +274,15 @@ __global__ void logisticMapCalcKernel(cudaPitchedPtr mandel, thrust::complex<T> 
                 p->z = z;
                 break;
             }
-            x = static_cast<unsigned int>((c.real() - c0.real()) / d);
-            y = static_cast<unsigned int>((z.real() - c0.imag()) / d);
-            if (x < mandel.xsize && y < mandel.ysize) {
-                MandelPoint<T> *pt = getPoint<T>(mandel, x, y);
-                atomicAdd(&(pt->hits), 1);
+            // i == 0 is the initial z0 transient; plotting it on every orbit
+            // draws a spurious horizontal line.
+            if (i > 0) {
+                x = static_cast<unsigned int>((c.real() - c0.real()) / d);
+                y = static_cast<unsigned int>((z.real() - c0.imag()) / d);
+                if (x < mandel.xsize && y < mandel.ysize) {
+                    MandelPoint<T> *pt = getPoint<T>(mandel, x, y);
+                    atomicAdd(&(pt->hits), 1);
+                }
             }
             z = z * z + c;
             ++i;

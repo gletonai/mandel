@@ -4,10 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-This is a desktop GPU fractal explorer written in C++17, Qt6, and Vulkan. It renders the Mandelbrot set, Julia set, Buddhabrot, Anti-Buddhabrot, and a logistic map visualization. The fractal kernels can run through either of two interchangeable compute backends:
+This is a desktop GPU fractal explorer written in C++17, Qt6, and Vulkan. It renders the Mandelbrot set, Julia set, Buddhabrot, Anti-Buddhabrot, and a logistic map visualization. The fractal kernels can run through any of three interchangeable compute backends:
 
-- **CUDA** — the original path. The renderer creates an exportable `VkImage`, the CUDA backend imports it through Vulkan external memory (OPAQUE_FD), and CUDA kernels write it through a surface object.
-- **Vulkan compute** — a portable path. Compute shaders write the renderer's storage image directly; no CUDA toolkit or external memory is involved.
+- **CUDA** — the original GPU path. The renderer creates an exportable `VkImage`, the CUDA backend imports it through Vulkan external memory (OPAQUE_FD), and CUDA kernels write it through a surface object.
+- **Vulkan compute** — a portable GPU path. Compute shaders write the renderer's storage image directly; no CUDA toolkit or external memory is involved.
+- **CPU (OpenMP)** — an OpenMP-parallel CPU path. It computes into a host staging buffer and uploads it into the renderer's `VkImage` with a buffer-to-image copy. The CPU Buddhabrot sampler uses a reduced orbit budget.
 
 Whichever backend is active, the Vulkan renderer samples the resulting image as a full-screen textured triangle and composites a HUD on top. The presented image is a presentation resource and is owned by the renderer (`PresentedImage`); backends only borrow it and never create or destroy it.
 
@@ -18,6 +19,7 @@ Whichever backend is active, the Vulkan renderer samples the resulting image as 
 - Qt6 (Core, Widgets, Gui with Vulkan support), the Vulkan loader and headers
 - `glslc` and `xxd` (shaders are compiled and embedded at configure time)
 - CUDA Toolkit (optional; needed only for the CUDA backend)
+- OpenMP-capable C++ compiler (optional; needed only for the CPU backend)
 - Linux is the primary target; `main.cpp` also contains a `WinMain` stub for Windows
 
 ## Build and run
@@ -35,15 +37,19 @@ ninja
 Select the backends at configure time with `MANDEL_BACKENDS`:
 
 ```bash
-# Portable build, no CUDA toolkit required
-cmake -S . -B build-vulkan -G Ninja -DMANDEL_BACKENDS=VULKAN
+# Portable GPU build, no CUDA toolkit required
+cmake -S . -B build-vulkan -G Ninja -DMANDEL_BACKENDS="VULKAN;CPU"
 cmake --build build-vulkan
 
-# NVIDIA-only build (current behaviour, smallest binary)
-cmake -S . -B build-cuda -G Ninja -DMANDEL_BACKENDS=CUDA
+# NVIDIA-only GPU build (smallest binary)
+cmake -S . -B build-cuda -G Ninja -DMANDEL_BACKENDS="CUDA;CPU"
 
-# Both (default; CUDA is dropped with a warning if the toolkit is missing)
-cmake -S . -B build -G Ninja -DMANDEL_BACKENDS="CUDA;VULKAN"
+# OpenMP only
+cmake -S . -B build-cpu -G Ninja -DMANDEL_BACKENDS=CPU
+
+# All backends (default; a missing toolkit/OpenMP drops that backend with a
+# warning)
+cmake -S . -B build -G Ninja -DMANDEL_BACKENDS="CUDA;VULKAN;CPU"
 ```
 
 There are no tests, linters, or CI scripts in the repo.
@@ -57,11 +63,12 @@ main.cpp -> window.cpp -> glwidget.cpp -> renderer_vulkan (present)
                 |                +-> ComputeBackend (compute_backend.h)
                 |                      +-> CudaComputeBackend   (compute_cuda.cpp)
                 |                      +-> VulkanComputeBackend (compute_vulkan.cpp)
+                |                      +-> CpuComputeBackend    (compute_cpu.cpp)
                 |
                 +-> backend_probe.cpp (runtime backend availability)
 ```
 
-`backend_probe.cpp` reports which backends were compiled and which can run on this machine (a CUDA runtime device plus an NVIDIA Vulkan device for CUDA; a compute-capable Vulkan device for Vulkan compute). `preferredComputeApi()` picks the startup backend: `MANDEL_COMPUTE=cuda|vulkan` overrides, otherwise CUDA when usable, otherwise Vulkan.
+`backend_probe.cpp` reports which backends were compiled and which can run on this machine (a CUDA runtime device plus an NVIDIA Vulkan device for CUDA; a compute-capable Vulkan device for Vulkan compute; OpenMP availability for CPU). `preferredComputeApi()` picks the startup backend: `MANDEL_COMPUTE=cuda|vulkan|cpu` overrides, otherwise the best available GPU (CUDA, then Vulkan), then CPU.
 
 ### `main.cpp`
 
@@ -73,8 +80,8 @@ A plain `QMainWindow` that owns the `GLWidget` central widget and adds a menu ba
 
 Menu actions and their targets:
 - **File → Quit** (`Q`): closes the window.
-- **Kernel → Float** (`F`) / **Double** (`D`): switches kernel precision.
-- **Kernel → CUDA compute / Vulkan compute**: only present when both backends were compiled. An unavailable backend is disabled; the active one is checked. When only one backend was compiled the items are not shown at all. Double is disabled when the active backend cannot run FP64 kernels.
+- **Kernel → Float** (`F`) / **Double** (`D`): switches kernel precision. Float is the default.
+- **Kernel → CUDA compute / Vulkan compute / CPU (OpenMP)**: the backend group is only present when more than one backend was compiled. An unavailable backend is disabled; the active one is checked. The default is the best available GPU (CUDA, then Vulkan), then CPU. Double is disabled when the active backend cannot run FP64 kernels.
 - **View → Toggle Hud** (`H`), **Mandelbrot set** (`M`), **Julia set** (`J`), **BuddhaBrot** (`B`), **Anti-BuddhaBrot** (`A`), **LogisticMap** (`L`), **Reset** (`R`), **Full Screen**.
 
 ### `glwidget.cpp` / `glwidget.h`
@@ -183,4 +190,4 @@ cmake --build build
 - CUDA kernels are templated on `float`/`double` and explicitly instantiated at the bottom of `gpumandel.cu`. New kernels need both instantiations.
 - The Vulkan compute shaders are compiled per set and precision from one source via `-D` defines. If you change the `Point` struct or the push-constant block, keep the C++ `StateF`/`StateD` and `PushParams<R>` layouts (and their `static_assert`s) in sync.
 - The renderer owns the presented image; backends only borrow it. `selectComputeApi()` and swapchain recreation detach the backend and tear down the descriptor set before `PresentedImage` is destroyed.
-- On the dev machine both backends are compiled and the menu offers the switch; `MANDEL_COMPUTE=vulkan|cuda` selects the startup one for testing.
+- On the dev machine all three backends are compiled and the menu offers the switch; `MANDEL_COMPUTE=vulkan|cuda|cpu` selects the startup one for testing. Float is the default precision.

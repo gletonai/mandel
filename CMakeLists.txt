@@ -1,44 +1,50 @@
 cmake_minimum_required(VERSION 3.20)
 
 # Project
-project(mandel VERSION 1.2.1 LANGUAGES CXX)
+project(mandel VERSION 1.3.0 LANGUAGES CXX)
 
 # C++17 for Qt6
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Compute backends to build: any of CUDA, VULKAN.
-#   cmake -DMANDEL_BACKENDS="VULKAN"      # portable, no CUDA toolkit
-#   cmake -DMANDEL_BACKENDS="CUDA"        # NVIDIA only
-#   cmake -DMANDEL_BACKENDS="CUDA;VULKAN" # both (default)
-set(MANDEL_BACKENDS "CUDA;VULKAN" CACHE STRING
-    "Compute backends to build (CUDA, VULKAN, or CUDA;VULKAN)")
+# Compute backends to build: any of CUDA, VULKAN, CPU (OpenMP).
+#   cmake -DMANDEL_BACKENDS="VULKAN"     # portable GPU, no CUDA toolkit
+#   cmake -DMANDEL_BACKENDS="CUDA"       # NVIDIA GPU
+#   cmake -DMANDEL_BACKENDS="CPU"        # OpenMP only
+#   cmake -DMANDEL_BACKENDS="CUDA;VULKAN;CPU" # all (default)
+set(MANDEL_BACKENDS "CUDA;VULKAN;CPU" CACHE STRING
+    "Compute backends to build (CUDA, VULKAN, CPU, or a ;-list)")
 set_property(CACHE MANDEL_BACKENDS PROPERTY STRINGS
-    "CUDA" "VULKAN" "CUDA;VULKAN")
+    "CUDA" "VULKAN" "CPU" "CUDA;VULKAN;CPU")
 
 set(_mandel_backends "")
 foreach(backend IN LISTS MANDEL_BACKENDS)
     string(TOUPPER "${backend}" backend_upper)
-    if(backend_upper STREQUAL "CUDA" OR backend_upper STREQUAL "VULKAN")
+    if(backend_upper STREQUAL "CUDA" OR backend_upper STREQUAL "VULKAN" OR
+       backend_upper STREQUAL "CPU")
         list(APPEND _mandel_backends ${backend_upper})
     else()
         message(FATAL_ERROR
-            "Unknown compute backend '${backend}'. Use CUDA and/or VULKAN.")
+            "Unknown compute backend '${backend}'. Use CUDA, VULKAN and/or CPU.")
     endif()
 endforeach()
 list(REMOVE_DUPLICATES _mandel_backends)
 list(LENGTH _mandel_backends MANDEL_BACKEND_COUNT)
 if(MANDEL_BACKEND_COUNT EQUAL 0)
-    message(FATAL_ERROR "MANDEL_BACKENDS is empty; enable CUDA and/or VULKAN")
+    message(FATAL_ERROR "MANDEL_BACKENDS is empty; enable CUDA, VULKAN and/or CPU")
 endif()
 
 set(MANDEL_ENABLE_CUDA OFF)
 set(MANDEL_ENABLE_VULKAN OFF)
+set(MANDEL_ENABLE_CPU OFF)
 if("CUDA" IN_LIST _mandel_backends)
     set(MANDEL_ENABLE_CUDA ON)
 endif()
 if("VULKAN" IN_LIST _mandel_backends)
     set(MANDEL_ENABLE_VULKAN ON)
+endif()
+if("CPU" IN_LIST _mandel_backends)
+    set(MANDEL_ENABLE_CPU ON)
 endif()
 
 # Find Qt6 packages
@@ -58,6 +64,22 @@ if(MANDEL_ENABLE_CUDA)
         message(WARNING
             "CUDA toolkit not found; building only: ${_mandel_backends}")
         set(MANDEL_ENABLE_CUDA OFF)
+    endif()
+endif()
+
+if(MANDEL_ENABLE_CPU)
+    find_package(OpenMP QUIET COMPONENTS CXX)
+    if(NOT OpenMP_CXX_FOUND)
+        list(REMOVE_ITEM _mandel_backends CPU)
+        list(LENGTH _mandel_backends MANDEL_BACKEND_COUNT)
+        if(MANDEL_BACKEND_COUNT EQUAL 0)
+            message(FATAL_ERROR
+                "CPU was requested but OpenMP was not found. Install an OpenMP\n"
+                "capable compiler or configure without CPU.")
+        endif()
+        message(WARNING
+            "OpenMP not found; building only: ${_mandel_backends}")
+        set(MANDEL_ENABLE_CPU OFF)
     endif()
 endif()
 
@@ -173,6 +195,10 @@ if(MANDEL_ENABLE_CUDA)
     list(APPEND HEADERS gpumandel.h)
 endif()
 
+if(MANDEL_ENABLE_CPU)
+    list(APPEND SOURCES compute_cpu.cpp)
+endif()
+
 add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS})
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE
@@ -184,6 +210,9 @@ if(MANDEL_ENABLE_CUDA)
 endif()
 if(MANDEL_ENABLE_VULKAN)
     target_compile_definitions(${PROJECT_NAME} PRIVATE MANDEL_HAVE_VULKAN_COMPUTE=1)
+endif()
+if(MANDEL_ENABLE_CPU)
+    target_compile_definitions(${PROJECT_NAME} PRIVATE MANDEL_HAVE_OPENMP=1)
 endif()
 
 # Include directories
@@ -200,6 +229,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Gui
     Vulkan::Vulkan
 )
+
+if(MANDEL_ENABLE_CPU)
+    target_link_libraries(${PROJECT_NAME} PRIVATE OpenMP::OpenMP_CXX)
+endif()
 
 if(MANDEL_ENABLE_CUDA)
     # nvcc gets one -I per directory; CUDAToolkit_INCLUDE_DIRS is a list and

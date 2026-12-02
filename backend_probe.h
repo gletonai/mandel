@@ -19,6 +19,11 @@ struct BackendProbe {
     bool vulkanSupported = false;
     bool vulkanDoubleSupported = false;
 
+    // OpenMP CPU compute. Always supported when compiled.
+    bool cpuCompiled = false;
+    bool cpuSupported = false;
+    bool cpuDoubleSupported = true;
+
     // Physical device the renderer should select for Vulkan compute.
     int vulkanDeviceIndex = -1;
     VkPhysicalDeviceProperties vulkanDeviceProps = {};

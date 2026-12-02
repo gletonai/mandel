@@ -136,10 +136,14 @@ void logistic(uint x, uint y) {
                 points[idx].zy = zy;
                 break;
             }
-            uint hx = uint((c - pc.c0x) / pc.d);
-            uint hy = uint((zx - pc.c0y) / pc.d);
-            if (hx < pc.w && hy < pc.h)
-                atomicAdd(points[hy * pc.w + hx].hits, 1u);
+            // i == 0 is the initial z0 transient; plotting it on every orbit
+            // draws a spurious horizontal line.
+            if (i > 0u) {
+                uint hx = uint((c - pc.c0x) / pc.d);
+                uint hy = uint((zx - pc.c0y) / pc.d);
+                if (hx < pc.w && hy < pc.h)
+                    atomicAdd(points[hy * pc.w + hx].hits, 1u);
+            }
             REAL t = zx * zx - zy * zy + c;
             zy = REAL(2.0) * zx * zy;
             zx = t;

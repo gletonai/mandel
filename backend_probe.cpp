@@ -51,11 +51,15 @@ ComputeApi preferredComputeApi() {
             return ComputeApi::Cuda;
         if (std::strcmp(env, "vulkan") == 0 && probe.vulkanSupported)
             return ComputeApi::Vulkan;
+        if (std::strcmp(env, "cpu") == 0 && probe.cpuSupported)
+            return ComputeApi::Cpu;
     }
     if (probe.cudaSupported)
         return ComputeApi::Cuda;
     if (probe.vulkanSupported)
         return ComputeApi::Vulkan;
+    if (probe.cpuSupported)
+        return ComputeApi::Cpu;
     return probe.cudaCompiled ? ComputeApi::Cuda : ComputeApi::Vulkan;
 }
 
@@ -78,6 +82,14 @@ const BackendProbe& probeComputeBackends() {
 #else
         false;
 #endif
+    probe.cpuCompiled =
+#if defined(MANDEL_HAVE_OPENMP)
+        true;
+#else
+        false;
+#endif
+    probe.cpuSupported = probe.cpuCompiled;
+    probe.cpuDoubleSupported = probe.cpuCompiled;
 
     bool cudaRuntime = false;
 #if defined(MANDEL_HAVE_CUDA)

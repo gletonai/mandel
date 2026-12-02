@@ -9,7 +9,7 @@
 #include <memory>
 #include <vulkan/vulkan.h>
 
-enum class ComputeApi { Cuda, Vulkan };
+enum class ComputeApi { Cuda, Vulkan, Cpu };
 
 enum class ComputeSet {
     Mandelbrot,
@@ -90,6 +90,7 @@ public:
 // Factories return nullptr when the backend was not compiled in.
 std::unique_ptr<ComputeBackend> createCudaComputeBackend();
 std::unique_ptr<ComputeBackend> createVulkanComputeBackend();
+std::unique_ptr<ComputeBackend> createCpuComputeBackend();
 
 // Number of backends compiled into this binary (0, 1 or 2).
 int computeBackendCount();

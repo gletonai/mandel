@@ -30,6 +30,7 @@ public slots:
     void useDouble();
     void useCudaBackend();
     void useVulkanBackend();
+    void useCpuBackend();
     void selectMandelbrot();
     void selectJulia();
     void selectBuddha();

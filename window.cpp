@@ -35,7 +35,7 @@ window::window() {
 		m_doubleAction->setShortcut(QKeySequence(Qt::Key_D));
 		m_doubleAction->setCheckable(true);
 		kernelGroup->addAction(m_doubleAction);
-		m_doubleAction->setChecked(true); // GLWidget default precision
+		m_floatAction->setChecked(true); // GLWidget default precision
 		connect(m_doubleAction, SIGNAL(triggered()), glw, SLOT(useDouble()));
 
 		QMenu* m = mb->addMenu("Kernel");
@@ -45,8 +45,8 @@ window::window() {
 		const BackendProbe& probe = probeComputeBackends();
 		const ComputeApi active = preferredComputeApi();
 
-		// Only offer the backend switch when both were compiled. A single
-		// backend build has nothing to toggle, so the menu stays as it was.
+		// Only offer the backend switch when more than one was compiled. A
+		// single-backend build has nothing to toggle, so the menu stays as it was.
 		if (computeBackendCount() > 1) {
 			QActionGroup* backendGroup = new QActionGroup(this);
 			backendGroup->setExclusive(true);
@@ -63,18 +63,31 @@ window::window() {
 			backendGroup->addAction(m_vulkanAction);
 			connect(m_vulkanAction, &QAction::triggered, glw, &GLWidget::useVulkanBackend);
 
+			m_cpuAction = new QAction("CPU (OpenMP)", this);
+			m_cpuAction->setCheckable(true);
+			m_cpuAction->setEnabled(probe.cpuSupported);
+			backendGroup->addAction(m_cpuAction);
+			connect(m_cpuAction, &QAction::triggered, glw, &GLWidget::useCpuBackend);
+
 			// Check the backend that will actually run. If the preferred one
-			// is unavailable, the other is selected.
+			// is unavailable, fall back to the next supported one.
 			if (active == ComputeApi::Cuda && probe.cudaSupported)
+				m_cudaAction->setChecked(true);
+			else if (active == ComputeApi::Vulkan && probe.vulkanSupported)
+				m_vulkanAction->setChecked(true);
+			else if (active == ComputeApi::Cpu && probe.cpuSupported)
+				m_cpuAction->setChecked(true);
+			else if (probe.cudaSupported)
 				m_cudaAction->setChecked(true);
 			else if (probe.vulkanSupported)
 				m_vulkanAction->setChecked(true);
 			else
-				m_cudaAction->setChecked(true);
+				m_cpuAction->setChecked(true);
 
 			m->addSeparator();
 			m->addAction(m_cudaAction);
 			m->addAction(m_vulkanAction);
+			m->addAction(m_cpuAction);
 
 			connect(glw, &GLWidget::backendChanged, this, &window::onBackendChanged);
 			connect(glw, &GLWidget::doubleSupportChanged, this, &window::onDoubleSupportChanged);
@@ -82,7 +95,9 @@ window::window() {
 
 		// Double precision requires FP64 on the selected backend.
 		const bool doubleSupported =
-			(active == ComputeApi::Cuda) ? true : probe.vulkanDoubleSupported;
+			(active == ComputeApi::Cuda || active == ComputeApi::Cpu)
+				? true
+				: probe.vulkanDoubleSupported;
 		m_doubleAction->setEnabled(doubleSupported);
 		if (!doubleSupported)
 			m_floatAction->setChecked(true);
@@ -162,15 +177,18 @@ window::~window() {
 }
 
 void window::onBackendChanged(int api) {
-	// 0 = CUDA, 1 = Vulkan; keep the check mark and availability in sync when
-	// the renderer falls back to the other backend.
+	// 0 = CUDA, 1 = Vulkan, 2 = CPU; keep the check mark and availability in
+	// sync when the renderer falls back to another backend.
 	if (m_cudaAction)
 		m_cudaAction->setChecked(api == 0);
 	if (m_vulkanAction)
 		m_vulkanAction->setChecked(api == 1);
+	if (m_cpuAction)
+		m_cpuAction->setChecked(api == 2);
 
 	const bool doubleSupported =
-		(api == 0) ? true : probeComputeBackends().vulkanDoubleSupported;
+		(api == 0 || api == 2) ? true
+		                       : probeComputeBackends().vulkanDoubleSupported;
 	if (m_doubleAction)
 		m_doubleAction->setEnabled(doubleSupported);
 	if (!doubleSupported && m_floatAction)
