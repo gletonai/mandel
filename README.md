@@ -8,7 +8,7 @@
 ![Qt 6](https://img.shields.io/badge/Qt-6-41CD52?logo=qt&logoColor=white)
 ![Vulkan 1.1](https://img.shields.io/badge/Vulkan-1.1-AC162C?logo=vulkan&logoColor=white)
 ![CUDA optional](https://img.shields.io/badge/CUDA-optional-76B900?logo=nvidia&logoColor=white)
-![Version](https://img.shields.io/badge/version-1.3.1-blue)
+![Version](https://img.shields.io/badge/version-1.3.2-blue)
 
 Mandelbrot · Julia · Buddhabrot · Anti-Buddhabrot · Bifurcation map
 
@@ -156,7 +156,7 @@ change.
 Check what you built:
 
 ```sh
-./build/mandel --version     # prints "mandel 1.3.1"
+./build/mandel --version     # prints "mandel 1.3.2"
 ```
 
 ## 🖱️ Controls
