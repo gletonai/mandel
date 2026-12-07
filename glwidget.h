@@ -38,6 +38,8 @@ public slots:
     void selectLogisticMap();
     void resetVars();
     void toggleHud();
+    void increaseQuality();
+    void decreaseQuality();
 
 signals:
     // Emitted when the renderer fell back to a different backend than the
@@ -60,8 +62,13 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
 
     float calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter, bool* ok);
+    // Orbits per pixel for a chunk: scaled by the iteration budget and the
+    // resolution so the work stays roughly constant, then by the quality knob.
+    unsigned samplesPerPixel(unsigned w, unsigned h, unsigned endIter, bool anti) const;
+    void adjustQuality(bool up);
     void selectBackend(ComputeApi api);
     // Reflect the backend actually bound by the renderer in the GUI state.
     void syncBackendState();
@@ -79,6 +86,7 @@ protected:
     unsigned m_iter;
     unsigned m_iterPerFrame;
     unsigned m_maxIter;
+    double m_quality;
     std::complex<double> m_z0;
     std::complex<double> m_c0;
     double m_zoom;

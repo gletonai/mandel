@@ -182,8 +182,13 @@ Check what you built:
 | `M` `J` `B` `A` `L` | Mandelbrot, Julia, Buddhabrot, Anti-Buddhabrot, bifurcation map |
 | `H` | Toggle the HUD |
 | `R` | Reset the view |
+| `+` / `-` (also keypad) | Increase / decrease orbit quality (Buddhabrot sets) |
 | `F11` | Fullscreen on / off |
 | `F10` | Show / hide the menu bar while fullscreen |
+
+The orbit quality is a multiplier on a budget that already scales with the
+iteration limit and the resolution; the same orbits-per-pixel value is passed
+to CUDA, Vulkan and CPU.
 
 The backend switch lives in **Kernel → CUDA compute / Vulkan compute / CPU
 (OpenMP)** and only appears when the binary contains more than one backend.
@@ -197,6 +202,7 @@ disabled when the active device lacks FP64 support.
 | `z`, `c` | Current complex parameters of the active view |
 | `Zoom` | Zoom factor |
 | `Iterations` | Maximum iteration budget, with progress while refining |
+| `Quality` | Orbit-quality multiplier and the resulting orbits/pixel for the Buddhabrot sets |
 | `Fps` | Chunks per second, derived from the last chunk's compute time |
 | `Kernel` | `float` or `double` |
 | `Backend` | Active compute backend and CPU thread count |

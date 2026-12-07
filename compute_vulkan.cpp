@@ -374,7 +374,7 @@ public:
     bool run(ComputeSet set, bool precise,
              const std::complex<double>& z0, const std::complex<double>& c0,
              double zoom, unsigned begIter, unsigned endIter,
-             float* frameTimeMs) override {
+             unsigned samplesPerPixel, float* frameTimeMs) override {
         if (!m_device || !m_image || !m_descSet || !m_cmd)
             return false;
         if (busy())
@@ -396,8 +396,8 @@ public:
         }
 
         const bool ok = precise
-            ? recordFrame<double>(set, z0, c0, zoom, begIter, endIter)
-            : recordFrame<float>(set, z0, c0, zoom, begIter, endIter);
+            ? recordFrame<double>(set, z0, c0, zoom, begIter, endIter, samplesPerPixel)
+            : recordFrame<float>(set, z0, c0, zoom, begIter, endIter, samplesPerPixel);
         if (!ok)
             return false;
 
@@ -627,7 +627,8 @@ private:
     template <class R>
     bool recordFrame(ComputeSet set, const std::complex<double>& z0,
                      const std::complex<double>& c0, double zoom,
-                     unsigned begIter, unsigned endIter) {
+                     unsigned begIter, unsigned endIter,
+                     unsigned samplesPerPixel) {
         constexpr int prec = sizeof(R) == 8 ? 1 : 0;
 
         if (m_df->vkResetCommandBuffer(m_cmd, 0) != VK_SUCCESS)
@@ -744,7 +745,7 @@ private:
                 p.maxX = p.c0x + rw * d;
                 p.minY = p.c0y;
                 p.maxY = p.c0y + rh * d;
-                p.samples = (set == ComputeSet::Buddhabrot) ? 2048u : 4096u;
+                p.samples = std::max(1u, samplesPerPixel);
 
                 if (begIter == 0) {
                     dispatch(m_clearPipe[prec], gx, gy);

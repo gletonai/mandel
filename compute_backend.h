@@ -73,12 +73,14 @@ public:
 
     // Start one chunk. Returns false if the GPU is still busy with the
     // previous chunk (the caller retries later) or the request is invalid.
-    // frameTimeMs receives the duration of the previous completed chunk.
+    // samplesPerPixel is the random-orbit budget for the Buddhabrot sets and is
+    // ignored by the escape-time sets. frameTimeMs receives the duration of the
+    // previous completed chunk.
     virtual bool run(ComputeSet set, bool precise,
                      const std::complex<double>& z0,
                      const std::complex<double>& c0,
                      double zoom, unsigned begIter, unsigned endIter,
-                     float* frameTimeMs) = 0;
+                     unsigned samplesPerPixel, float* frameTimeMs) = 0;
 
     virtual bool busy() const = 0;
     virtual void waitIdle() = 0;

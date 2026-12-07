@@ -253,7 +253,8 @@ public:
 
     bool run(ComputeSet set, bool precise, const std::complex<double>& z0,
              const std::complex<double>& c0, double zoom, unsigned begIter,
-             unsigned endIter, float* frameTimeMs) override {
+             unsigned endIter, unsigned samplesPerPixel,
+             float* frameTimeMs) override {
         if (!m_image || !m_stagingMapped || endIter <= begIter)
             return false;
 
@@ -274,7 +275,7 @@ public:
             else if (set == ComputeSet::Buddhabrot ||
                      set == ComputeSet::AntiBuddhabrot)
                 runBuddha<double>(g, set == ComputeSet::AntiBuddhabrot,
-                                  endIter, m_hits, out);
+                                  endIter, samplesPerPixel, m_hits, out);
             else
                 runLogistic<double>(g, begIter, endIter, m_pointsD, m_hits, out);
         } else {
@@ -284,7 +285,7 @@ public:
             else if (set == ComputeSet::Buddhabrot ||
                      set == ComputeSet::AntiBuddhabrot)
                 runBuddha<float>(g, set == ComputeSet::AntiBuddhabrot, endIter,
-                                 m_hits, out);
+                                 samplesPerPixel, m_hits, out);
             else
                 runLogistic<float>(g, begIter, endIter, m_pointsF, m_hits, out);
         }
@@ -423,14 +424,15 @@ private:
 
     template <class T>
     void runBuddha(const Geometry& g, bool anti, unsigned end,
-                   std::vector<uint32_t>& hits, float* out) {
+                   unsigned samplesPerPixel, std::vector<uint32_t>& hits,
+                   float* out) {
         const unsigned w = m_width;
         const unsigned h = m_height;
 
-        size_t budget = size_t(w) * h * 8;
-        budget = std::clamp<size_t>(budget, 100000, 8000000);
-        if (anti)
-            budget *= 2;
+        // The caller scales the orbit count with the iteration budget and the
+        // resolution, and doubles it for Anti-Buddhabrot.
+        size_t budget = size_t(std::max(1u, samplesPerPixel)) * w * h;
+        budget = std::clamp<size_t>(budget, 1, size_t(1000) * 1000 * 1000);
 
         const uint64_t seed =
             0x9e3779b97f4a7c15ull ^ (uint64_t(end) * 2654435761u);

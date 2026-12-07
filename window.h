@@ -38,6 +38,8 @@ private:
 	QAction* m_antiBuddhaAction = nullptr;
 	QAction* m_logisticAction = nullptr;
 	QAction* m_resetAction = nullptr;
+	QAction* m_qualityUpAction = nullptr;
+	QAction* m_qualityDownAction = nullptr;
 	QAction* m_fullScreenAction = nullptr;
 };
 

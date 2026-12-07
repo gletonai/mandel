@@ -78,7 +78,7 @@ public:
     bool run(ComputeSet set, bool precise,
              const std::complex<double>& z0, const std::complex<double>& c0,
              double zoom, unsigned begIter, unsigned endIter,
-             float* frameTimeMs) override {
+             unsigned samplesPerPixel, float* frameTimeMs) override {
         if (vulkanRenderBusy())
             return false;
 
@@ -92,10 +92,10 @@ public:
                     ok = runJulia<double>(m_width, m_height, z0, c0, zoom, begIter, endIter, frameTimeMs);
                     break;
                 case ComputeSet::Buddhabrot:
-                    ok = runBuddha<double>(m_width, m_height, z0, c0, zoom, begIter, endIter, frameTimeMs);
+                    ok = runBuddha<double>(m_width, m_height, z0, c0, zoom, begIter, endIter, samplesPerPixel, frameTimeMs);
                     break;
                 case ComputeSet::AntiBuddhabrot:
-                    ok = runAntiBuddha<double>(m_width, m_height, z0, c0, zoom, begIter, endIter, frameTimeMs);
+                    ok = runAntiBuddha<double>(m_width, m_height, z0, c0, zoom, begIter, endIter, samplesPerPixel, frameTimeMs);
                     break;
                 case ComputeSet::LogisticMap:
                     ok = runLogisticMap<double>(m_width, m_height, z0, c0, zoom, begIter, endIter, frameTimeMs);
@@ -113,10 +113,10 @@ public:
                     ok = runJulia<float>(m_width, m_height, z0f, c0f, zoomf, begIter, endIter, frameTimeMs);
                     break;
                 case ComputeSet::Buddhabrot:
-                    ok = runBuddha<float>(m_width, m_height, z0f, c0f, zoomf, begIter, endIter, frameTimeMs);
+                    ok = runBuddha<float>(m_width, m_height, z0f, c0f, zoomf, begIter, endIter, samplesPerPixel, frameTimeMs);
                     break;
                 case ComputeSet::AntiBuddhabrot:
-                    ok = runAntiBuddha<float>(m_width, m_height, z0f, c0f, zoomf, begIter, endIter, frameTimeMs);
+                    ok = runAntiBuddha<float>(m_width, m_height, z0f, c0f, zoomf, begIter, endIter, samplesPerPixel, frameTimeMs);
                     break;
                 case ComputeSet::LogisticMap:
                     ok = runLogisticMap<float>(m_width, m_height, z0f, c0f, zoomf, begIter, endIter, frameTimeMs);

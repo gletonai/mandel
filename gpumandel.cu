@@ -81,10 +81,10 @@ template bool runMandelbrot<float>(unsigned w, unsigned h, const std::complex<fl
 template bool runMandelbrot<double>(unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned n, unsigned N, float *utime);
 template bool runJulia<float>(unsigned w, unsigned h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned n, unsigned N, float *utime);
 template bool runJulia<double>(unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned n, unsigned N, float *utime);
-template bool runBuddha<float>(unsigned w, unsigned h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned n, unsigned N, float *utime);
-template bool runBuddha<double>(unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned n, unsigned N, float *utime);
-template bool runAntiBuddha<float>(unsigned w, unsigned h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned n, unsigned N, float *utime);
-template bool runAntiBuddha<double>(unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned n, unsigned N, float *utime);
+template bool runBuddha<float>(unsigned w, unsigned h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned n, unsigned N, unsigned samplesPerPixel, float *utime);
+template bool runBuddha<double>(unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned n, unsigned N, unsigned samplesPerPixel, float *utime);
+template bool runAntiBuddha<float>(unsigned w, unsigned h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned n, unsigned N, unsigned samplesPerPixel, float *utime);
+template bool runAntiBuddha<double>(unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned n, unsigned N, unsigned samplesPerPixel, float *utime);
 template bool runLogisticMap<float>(unsigned w, unsigned h, const std::complex<float>& z0, const std::complex<float>& c0, float zoom, unsigned n, unsigned N, float *utime);
 template bool runLogisticMap<double>(unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>& c0, double zoom, unsigned n, unsigned N, float *utime);
 
@@ -479,7 +479,7 @@ bool runJulia(unsigned w, unsigned h, const std::complex<T>& Z0, const std::comp
 }
 
 template<class T>
-bool runBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned n, unsigned N, float *utime) {
+bool runBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned n, unsigned N, unsigned samplesPerPixel, float *utime) {
     auto kernel = [&](unsigned w, unsigned h, auto...) {
         const unsigned D = std::max(w, h);
         if (D == 0) return;
@@ -515,8 +515,9 @@ bool runBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::com
         T minY = _c0.imag();
         T maxY = _c0.imag() + h * d;
 
-        // High sample count for density
-        unsigned int samplesPerThread = 2048;
+        // The caller scales the orbit count with the iteration budget and the
+        // resolution (compute_cpu.cpp has the same rule).
+        unsigned int samplesPerThread = std::max(1u, samplesPerPixel);
 
         unsigned int numThreads = g_ctx.dimGrid.x * g_ctx.dimGrid.y * g_ctx.dimBlock.x * g_ctx.dimBlock.y;
 
@@ -538,7 +539,7 @@ bool runBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::com
 }
 
 template<class T>
-bool runAntiBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned n, unsigned N, float *utime) {
+bool runAntiBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std::complex<T>& c0, T zoom, unsigned n, unsigned N, unsigned samplesPerPixel, float *utime) {
     auto kernel = [&](unsigned w, unsigned h, auto...) {
         const unsigned D = std::max(w, h);
         if (D == 0) return;
@@ -572,8 +573,7 @@ bool runAntiBuddha(unsigned w, unsigned h, const std::complex<T>& z0, const std:
         T minY = _c0.imag();
         T maxY = _c0.imag() + h * d;
 
-        // Much higher sample count for Anti-Buddha (rare to hit non-escaping points)
-        unsigned int samplesPerThread = 4096;
+        unsigned int samplesPerThread = std::max(1u, samplesPerPixel);
 
         unsigned int numThreads = dimGrid.x * dimGrid.y * g_ctx.dimBlock.x * g_ctx.dimBlock.y;
 

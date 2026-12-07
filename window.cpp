@@ -147,6 +147,19 @@ window::window() {
 		m_resetAction->setShortcut(QKeySequence(Qt::Key_R));
 		connect(m_resetAction, SIGNAL(triggered()), glw, SLOT(resetVars()));
 
+		m_qualityUpAction = new QAction("Increase quality", this);
+		m_qualityUpAction->setShortcuts({
+			QKeySequence(Qt::Key_Plus),
+			QKeySequence(Qt::Key_Equal),
+			QKeySequence(Qt::KeypadModifier | Qt::Key_Plus)});
+		connect(m_qualityUpAction, SIGNAL(triggered()), glw, SLOT(increaseQuality()));
+
+		m_qualityDownAction = new QAction("Decrease quality", this);
+		m_qualityDownAction->setShortcuts({
+			QKeySequence(Qt::Key_Minus),
+			QKeySequence(Qt::KeypadModifier | Qt::Key_Minus)});
+		connect(m_qualityDownAction, SIGNAL(triggered()), glw, SLOT(decreaseQuality()));
+
 		m_fullScreenAction = new QAction("Full Screen", this);
 		m_fullScreenAction->setCheckable(true);
 //		m_fullScreenAction->setShortcut(QKeySequence(Qt::Key_F11));
@@ -154,6 +167,8 @@ window::window() {
 
 		QMenu *m = mb->addMenu("View");
 		m->addAction(m_hudAction);
+		m->addAction(m_qualityUpAction);
+		m->addAction(m_qualityDownAction);
 		m->addSeparator();
 		m->addAction(m_mandelbrotAction);
 		m->addAction(m_juliaAction);

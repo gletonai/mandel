@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <cstdlib>
 #include <QImage>
 #include <QPainter>
@@ -27,6 +28,7 @@ GLWidget::GLWidget(QWidget *parent, Qt::WindowFlags f)
     , m_iter(0)
     , m_iterPerFrame(32)
     , m_maxIter(32)
+    , m_quality(1.0)
     , m_z0(0.0, 0.0)
     , m_c0(0.0, 0.0)
     , m_zoom(5.0)
@@ -40,6 +42,8 @@ GLWidget::GLWidget(QWidget *parent, Qt::WindowFlags f)
     , m_lastBackendApi(-1)
     , m_doubleSupportKnown(true)
 {
+    setFocusPolicy(Qt::StrongFocus);
+
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
@@ -341,7 +345,7 @@ void GLWidget::updateHudOverlay() {
     // Only the text block is rendered; the renderer draws it 1:1 at the
     // top-left corner. Keeps the per-update cost tiny.
     const int margin = 10;
-    const int rows = 9;
+    const int rows = 10;
     const int w = margin + m_titleColumnWidth + m_columnWidth + margin;
     const int h = margin + rows * m_rowHeight + margin;
     if (w <= 0 || h <= 0) {
@@ -370,6 +374,14 @@ void GLWidget::updateHudOverlay() {
         row("Iterations:", QString::asprintf("%u %3.1f%%", m_maxIter, 100 * m_iter / float(m_maxIter)));
     else
         row("Iterations:", QString::asprintf("%u", m_maxIter));
+    if (m_set == Buddhabrot || m_set == AntiBuddhabrot) {
+        const unsigned spp = samplesPerPixel(
+            width(), height(), m_maxIter, m_set == AntiBuddhabrot);
+        row("Quality:", QString::asprintf("%.2fx (%u orbits/px)",
+                                          m_quality, spp));
+    } else {
+        row("Quality:", QString::asprintf("%.2fx", m_quality));
+    }
     row("Fps:", QString::asprintf("%3.2f", m_frameTime > 0.0f ? 1000.0f / m_frameTime : 0.0f));
     row("Kernel:", m_preceise ? "double" : "float");
     ComputeBackend* backend = m_renderer ? m_renderer->computeBackend() : nullptr;
@@ -496,6 +508,56 @@ void GLWidget::makeObject() {
     m_timer.start();
 }
 
+unsigned GLWidget::samplesPerPixel(unsigned w, unsigned h, unsigned endIter,
+                                   bool anti) const {
+    // Keep the orbit work roughly constant: fewer samples per pixel as the
+    // iteration budget or the resolution grows. The quality knob scales the
+    // whole budget; every backend receives this same number.
+    constexpr double refPixels = 1920.0 * 1080.0;
+    constexpr double refIter = 64.0;
+    constexpr double baseSamples = 8.0;
+    constexpr double maxOrbitsPerChunk = 1000.0 * 1000.0 * 1000.0;
+
+    const double pixels = std::max(1.0, double(w) * double(h));
+    const double iter = double(std::max(1u, endIter));
+    double samples = m_quality * baseSamples * (refIter / iter) *
+                     (refPixels / pixels);
+    if (anti)
+        samples *= 2.0;
+    // One work cap for every backend, not a per-backend default.
+    samples = std::min(samples, maxOrbitsPerChunk / pixels);
+    return static_cast<unsigned>(std::clamp(std::lround(samples), 1L, 8192L));
+}
+
+void GLWidget::adjustQuality(bool up) {
+    const double factor = up ? 1.5 : (1.0 / 1.5);
+    m_quality = std::clamp(m_quality * factor, 0.25, 64.0);
+    m_iter = 0;
+    m_renderPending = false;
+    updateHudOverlay();
+    makeObject();
+}
+
+void GLWidget::increaseQuality() { adjustQuality(true); }
+void GLWidget::decreaseQuality() { adjustQuality(false); }
+
+void GLWidget::keyPressEvent(QKeyEvent* event) {
+    switch (event->key()) {
+        case Qt::Key_Plus:
+        case Qt::Key_Equal:
+            adjustQuality(true);
+            event->accept();
+            return;
+        case Qt::Key_Minus:
+            adjustQuality(false);
+            event->accept();
+            return;
+        default:
+            break;
+    }
+    QWidget::keyPressEvent(event);
+}
+
 float GLWidget::calculate(FractalType set, bool preceise, unsigned w, unsigned h, const std::complex<double>& z0, const std::complex<double>&  c0, double zoom, unsigned begIter, unsigned endIter, bool* ok) {
     float frameTime = 0.f;
     bool success = false;
@@ -515,8 +577,10 @@ float GLWidget::calculate(FractalType set, bool preceise, unsigned w, unsigned h
         case LogisticMap:      computeSet = ComputeSet::LogisticMap; break;
     }
 
+    const unsigned samples = samplesPerPixel(
+        w, h, endIter, computeSet == ComputeSet::AntiBuddhabrot);
     success = backend->run(computeSet, preceise, z0, c0, zoom,
-                           begIter, endIter, &frameTime);
+                           begIter, endIter, samples, &frameTime);
     if (ok) *ok = success;
     return frameTime;
 }
