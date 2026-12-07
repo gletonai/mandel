@@ -244,27 +244,168 @@ if(MANDEL_ENABLE_CUDA)
         endif()
     endforeach()
 
-    # CUDA architecture flags (Pascal 6.1 and newer, limited to what this nvcc
-    # supports).
-    set(CUDA_WANTED_ARCHS 61 70 75 80 86 89 90)
+    # CUDA architecture selection. CUDAARCHS is the environment form of CMake's
+    # CMAKE_CUDA_ARCHITECTURES; it is read here because this project drives nvcc
+    # directly instead of enabling CUDA as a CMake language.
+    #
+    # Accepted values: native, all, all-major, or a ';', ',' or space separated
+    # list of 89, 8.9, sm_89, 89-real, 89-virtual, 8.9+PTX. A bare architecture
+    # means real and virtual code, as CMake documents. With CUDAARCHS unset the
+    # build targets the cards in this machine (native).
     execute_process(
         COMMAND ${CUDAToolkit_NVCC_EXECUTABLE} --list-gpu-arch
         OUTPUT_VARIABLE CUDA_SUPPORTED_ARCHS
         ERROR_QUIET
         RESULT_VARIABLE CUDA_LIST_RESULT
     )
-    set(CUDA_ARCH_FLAGS)
-    foreach(arch IN LISTS CUDA_WANTED_ARCHS)
-        if(CUDA_LIST_RESULT EQUAL 0 AND
-           NOT CUDA_SUPPORTED_ARCHS MATCHES "compute_${arch}([^0-9]|$)")
-            continue()
+    set(CUDA_SUPPORTED_LIST)
+    if(CUDA_LIST_RESULT EQUAL 0)
+        string(REGEX MATCHALL "compute_[0-9a-z]+" _cuda_matches "${CUDA_SUPPORTED_ARCHS}")
+        foreach(_match IN LISTS _cuda_matches)
+            string(REPLACE "compute_" "" _arch "${_match}")
+            list(APPEND CUDA_SUPPORTED_LIST "${_arch}")
+        endforeach()
+    endif()
+    set(_cuda_numeric ${CUDA_SUPPORTED_LIST})
+    list(FILTER _cuda_numeric INCLUDE REGEX "^[0-9]+$")
+    list(SORT _cuda_numeric COMPARE NATURAL)
+    set(_cuda_top "")
+    if(_cuda_numeric)
+        list(GET _cuda_numeric -1 _cuda_top)
+    endif()
+
+    # "8.9+PTX" / "89" / "89-real" / "89-virtual" -> number and kind.
+    function(_mandel_cuda_normalize token out_num out_kind)
+        set(kind both)
+        if(token MATCHES "\\+[Pp][Tt][Xx]$")
+            string(REGEX REPLACE "\\+[Pp][Tt][Xx]$" "" token "${token}")
+        elseif(token MATCHES "-virtual$")
+            set(kind virtual)
+            string(REPLACE "-virtual" "" token "${token}")
+        elseif(token MATCHES "-real$")
+            set(kind real)
+            string(REPLACE "-real" "" token "${token}")
         endif()
+        string(REPLACE "sm_" "" token "${token}")
+        string(REPLACE "compute_" "" token "${token}")
+        string(REPLACE "." "" token "${token}")
+        if(NOT token MATCHES "^[0-9]+[a-z]?$")
+            message(FATAL_ERROR "CUDAARCHS: '${token}' is not a CUDA architecture")
+        endif()
+        set(${out_num} "${token}" PARENT_SCOPE)
+        set(${out_kind} "${kind}" PARENT_SCOPE)
+    endfunction()
+
+    # The cards in this machine: __nvcc_device_query (next to nvcc) or nvidia-smi.
+    function(_mandel_cuda_native_archs out_var)
+        get_filename_component(_nvcc_dir "${CUDAToolkit_NVCC_EXECUTABLE}" DIRECTORY)
+        set(_caps "")
+        set(_result 1)
+        if(EXISTS "${_nvcc_dir}/__nvcc_device_query")
+            execute_process(
+                COMMAND "${_nvcc_dir}/__nvcc_device_query"
+                OUTPUT_VARIABLE _caps
+                ERROR_QUIET
+                RESULT_VARIABLE _result
+            )
+        endif()
+        if(NOT _result EQUAL 0 OR _caps STREQUAL "")
+            execute_process(
+                COMMAND nvidia-smi --query-gpu=compute_cap --format=csv,noheader
+                OUTPUT_VARIABLE _caps
+                ERROR_QUIET
+                RESULT_VARIABLE _result
+            )
+            string(REPLACE "." "" _caps "${_caps}")
+        endif()
+        string(REGEX MATCHALL "[0-9]+[a-z]?" _caps "${_caps}")
+        if(NOT _caps)
+            message(FATAL_ERROR
+                "CUDAARCHS is unset and this machine's GPU could not be queried; "
+                "set CUDAARCHS (e.g. 89) or configure without the CUDA backend.")
+        endif()
+        set(${out_var} "${_caps}" PARENT_SCOPE)
+    endfunction()
+
+    # all-major: the baseline architecture of each major version.
+    function(_mandel_cuda_first_per_major out_var)
+        set(_sorted ${ARGN})
+        list(SORT _sorted COMPARE NATURAL)
+        set(_out)
+        set(_seen)
+        foreach(_arch IN LISTS _sorted)
+            if(NOT _arch MATCHES "^[0-9]+$")
+                continue()
+            endif()
+            string(LENGTH "${_arch}" _len)
+            if(_len EQUAL 3)
+                string(SUBSTRING "${_arch}" 0 2 _major)
+            else()
+                string(SUBSTRING "${_arch}" 0 1 _major)
+            endif()
+            if(NOT _major IN_LIST _seen)
+                list(APPEND _seen "${_major}")
+                list(APPEND _out "${_arch}")
+            endif()
+        endforeach()
+        set(${out_var} "${_out}" PARENT_SCOPE)
+    endfunction()
+
+    set(CUDA_REAL_ARCHS)
+    set(CUDA_VIRTUAL_ARCHS)
+    set(_cudaarchs "$ENV{CUDAARCHS}")
+    if(_cudaarchs STREQUAL "" OR _cudaarchs STREQUAL "native")
+        _mandel_cuda_native_archs(_caps)
+        set(CUDA_REAL_ARCHS "${_caps}")
+        set(CUDA_VIRTUAL_ARCHS "${_caps}")
+    elseif(_cudaarchs STREQUAL "all")
+        set(CUDA_REAL_ARCHS "${CUDA_SUPPORTED_LIST}")
+        if(_cuda_top)
+            set(CUDA_VIRTUAL_ARCHS "${_cuda_top}")
+        endif()
+    elseif(_cudaarchs STREQUAL "all-major")
+        _mandel_cuda_first_per_major(_real ${CUDA_SUPPORTED_LIST})
+        set(CUDA_REAL_ARCHS "${_real}")
+        if(_cuda_top)
+            set(CUDA_VIRTUAL_ARCHS "${_cuda_top}")
+        endif()
+    else()
+        string(REGEX REPLACE "[;,]" " " _raw "${_cudaarchs}")
+        separate_arguments(_tokens UNIX_COMMAND "${_raw}")
+        foreach(_token IN LISTS _tokens)
+            _mandel_cuda_normalize("${_token}" _num _kind)
+            if(CUDA_SUPPORTED_LIST)
+                if(NOT _num IN_LIST CUDA_SUPPORTED_LIST)
+                    message(WARNING
+                        "CUDAARCHS: ${_num} is not listed by nvcc --list-gpu-arch; dropping it")
+                    continue()
+                endif()
+            endif()
+            if(_kind STREQUAL "real" OR _kind STREQUAL "both")
+                list(APPEND CUDA_REAL_ARCHS "${_num}")
+            endif()
+            if(_kind STREQUAL "virtual" OR _kind STREQUAL "both")
+                list(APPEND CUDA_VIRTUAL_ARCHS "${_num}")
+            endif()
+        endforeach()
+    endif()
+
+    list(REMOVE_DUPLICATES CUDA_REAL_ARCHS)
+    list(REMOVE_DUPLICATES CUDA_VIRTUAL_ARCHS)
+    if(NOT CUDA_REAL_ARCHS AND NOT CUDA_VIRTUAL_ARCHS)
+        message(FATAL_ERROR
+            "CUDAARCHS='${_cudaarchs}' selects no usable CUDA architecture")
+    endif()
+
+    set(CUDA_ARCH_FLAGS)
+    foreach(arch IN LISTS CUDA_REAL_ARCHS)
         list(APPEND CUDA_ARCH_FLAGS -gencode arch=compute_${arch},code=sm_${arch})
     endforeach()
-    if(NOT CUDA_ARCH_FLAGS)
-        message(FATAL_ERROR "nvcc supports none of: ${CUDA_WANTED_ARCHS}")
-    endif()
-    message(STATUS "CUDA architectures: ${CUDA_ARCH_FLAGS}")
+    foreach(arch IN LISTS CUDA_VIRTUAL_ARCHS)
+        list(APPEND CUDA_ARCH_FLAGS -gencode arch=compute_${arch},code=compute_${arch})
+    endforeach()
+    message(STATUS
+        "CUDA architectures: real [${CUDA_REAL_ARCHS}] virtual [${CUDA_VIRTUAL_ARCHS}]")
 
     set(CUDA_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/gpumandel.o)
     add_custom_command(

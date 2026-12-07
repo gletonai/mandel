@@ -136,6 +136,19 @@ cmake -S . -B build-cpu -G Ninja -DMANDEL_BACKENDS=CPU
 cmake --build build-cpu
 ```
 
+The CUDA backend is compiled for this machine's cards (`native`) unless
+`CUDAARCHS` says otherwise. It is the standard CMake variable's environment
+form and accepts `native`, `all`, `all-major`, or a `;`/`,`/space separated
+list of `89`, `8.9`, `sm_89`, `89-real`, `89-virtual`, `8.9+PTX`. A bare
+architecture means real and virtual code, as CMake documents:
+
+```sh
+CUDAARCHS=89 cmake -S . -B build-cuda -G Ninja -DMANDEL_BACKENDS=CUDA
+```
+
+On a build machine whose GPU cannot be queried, set `CUDAARCHS` explicitly
+(for example `all` or a concrete list).
+
 Rebuild after editing a shader: the `glslc` → `xxd` step runs at configure
 time, and CMake re-runs it automatically when the `.glsl`/`.comp` sources
 change.

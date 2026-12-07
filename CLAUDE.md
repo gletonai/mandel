@@ -161,7 +161,10 @@ CUDA runtime and kernels (compiled only when the CUDA backend is enabled).
 `CMakeLists.txt` does not use CMake’s first-class CUDA language support. For the CUDA backend it:
 
 1. Finds `CUDAToolkit` with `QUIET`; if unavailable the backend is dropped (and the build fails only if no backend remains).
-2. Defines `CUDA_ARCH_FLAGS` from the list this `nvcc` supports.
+2. Defines `CUDA_ARCH_FLAGS` from `CUDAARCHS` (the standard CMake variable's
+   environment form): `native` when unset, or `all`, `all-major`, or a list of
+   `89`, `8.9`, `sm_89`, `89-real`, `89-virtual`, `8.9+PTX`. Bare means real
+   and virtual. Explicit values are filtered against `nvcc --list-gpu-arch`.
 3. Uses `add_custom_command` to invoke `nvcc` manually and links `gpumandel.o` plus `CUDA::cudart` / `CUDA::cuda_driver`.
 
 Compile definitions: `MANDEL_HAVE_CUDA`, `MANDEL_HAVE_VULKAN_COMPUTE`, `MANDEL_BACKEND_COUNT`, `MANDEL_VERSION`.
